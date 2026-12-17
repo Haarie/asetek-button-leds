@@ -1,0 +1,14 @@
+# LEDs RaceHub must leave alone, so the AsetekButtonLeds SimHub plugin owns them.
+# Plugin LED numbers (1-47). Ranges and comments allowed. RaceHub picks up changes within ~1 s.
+# Leave the rev lights (1-10, 43-47) and flags (16-18, 35-37) out: RaceHub/SimHub keep those.
+# Empty this file (or delete it) to give everything back to RaceHub.
+
+11, 12          # right arrows
+13, 14, 15      # PIT, VSR, LGHT
+19, 20          # RAD, OK
+21-24           # TC2 ring
+25-28           # ENGINE ring
+29-32           # TC ring
+33, 34          # STRT, IGN
+38, 39, 40      # LC, WIPR, FLSH
+41, 42          # left arrows

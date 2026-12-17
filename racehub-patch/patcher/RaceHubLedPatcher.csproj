@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net48</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>RaceHubLedPatcher</AssemblyName>
+    <LangVersion>latest</LangVersion>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- Mono.Cecil 0.9.5 (MIT), see ../lib/MONO.CECIL-LICENSE.txt -->
+    <Reference Include="Mono.Cecil">
+      <HintPath>..\lib\Mono.Cecil.dll</HintPath>
+    </Reference>
+    <!-- The patcher copies AsetekLedFilter.dll from its own folder into RaceHub. -->
+    <ProjectReference Include="..\filter\AsetekLedFilter.csproj" />
+  </ItemGroup>
+</Project>

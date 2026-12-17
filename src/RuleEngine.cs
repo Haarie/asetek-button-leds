@@ -1,0 +1,94 @@
+using System;
+using System.Globalization;
+
+namespace AsetekButtonLeds
+{
+    public struct Rgb : IEquatable<Rgb>
+    {
+        public byte R, G, B;
+        public Rgb(byte r, byte g, byte b) { R = r; G = g; B = b; }
+        public static readonly Rgb Off = new Rgb(0, 0, 0);
+
+        public static Rgb Parse(string hex)
+        {
+            if (string.IsNullOrWhiteSpace(hex)) return Off;
+            hex = hex.Trim().TrimStart('#');
+            if (hex.Length != 6 || !int.TryParse(hex, NumberStyles.HexNumber, CultureInfo.InvariantCulture, out var v)) return Off;
+            return new Rgb((byte)(v >> 16), (byte)(v >> 8), (byte)v);
+        }
+
+        public Rgb Scale(int brightness)
+        {
+            brightness = Math.Max(0, Math.Min(255, brightness));
+            return new Rgb((byte)(R * brightness / 255), (byte)(G * brightness / 255), (byte)(B * brightness / 255));
+        }
+
+        public bool Equals(Rgb o) => R == o.R && G == o.G && B == o.B;
+        public override bool Equals(object obj) => obj is Rgb o && Equals(o);
+        public override int GetHashCode() => (R << 16) | (G << 8) | B;
+        public override string ToString() => $"#{R:X2}{G:X2}{B:X2}";
+    }
+
+    /// <summary>Turns rules + live SimHub property values into one colour per LED.</summary>
+    public static class RuleEngine
+    {
+        public static Rgb Evaluate(LedConfig led, Func<string, object> getProperty, DateTime now)
+        {
+            foreach (var rule in led.Rules)
+            {
+                if (!rule.Enabled || string.IsNullOrWhiteSpace(rule.Property)) continue;
+                object value;
+                try { value = getProperty(rule.Property); }
+                catch { continue; }
+
+                if (rule.IgnoreZero && (!TryNumber(value, out var z) || Math.Abs(z) < 1e-9)) continue;
+                if (!Matches(rule, value)) continue;
+
+                if (rule.BlinkMs > 0)
+                {
+                    long phase = (long)(now.TimeOfDay.TotalMilliseconds / rule.BlinkMs);
+                    if (phase % 2 == 1) return Rgb.Off;
+                }
+                return Rgb.Parse(rule.Color);
+            }
+            return Rgb.Parse(led.DefaultColor);
+        }
+
+        static bool Matches(LedRule rule, object value)
+        {
+            switch (rule.Comparison)
+            {
+                case Comparison.IsTrue: return Truthy(value);
+                case Comparison.IsFalse: return !Truthy(value);
+            }
+            if (!TryNumber(value, out var n)) return false;
+            switch (rule.Comparison)
+            {
+                case Comparison.Greater: return n > rule.Value;
+                case Comparison.GreaterOrEqual: return n >= rule.Value;
+                case Comparison.Less: return n < rule.Value;
+                case Comparison.LessOrEqual: return n <= rule.Value;
+                case Comparison.Equal: return Math.Abs(n - rule.Value) < 1e-9;
+                case Comparison.NotEqual: return Math.Abs(n - rule.Value) >= 1e-9;
+            }
+            return false;
+        }
+
+        static bool Truthy(object v)
+        {
+            if (v == null) return false;
+            if (v is bool b) return b;
+            if (v is string s) return s.Length > 0 && s != "0" && !s.Equals("false", StringComparison.OrdinalIgnoreCase);
+            return TryNumber(v, out var n) && Math.Abs(n) > 1e-9;
+        }
+
+        static bool TryNumber(object v, out double n)
+        {
+            n = 0;
+            if (v == null) return false;
+            if (v is bool b) { n = b ? 1 : 0; return true; }
+            try { n = Convert.ToDouble(v, CultureInfo.InvariantCulture); return true; }
+            catch { return false; }
+        }
+    }
+}

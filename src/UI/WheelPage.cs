@@ -1,0 +1,701 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Shapes;
+using System.Windows.Threading;
+
+namespace AsetekButtonLeds.UI
+{
+    /// <summary>
+    /// Plugin settings page: a drawing of the Forte Formula Pro with every LED in its live colour.
+    /// Click an LED (Ctrl+click for several) to set whether the plugin controls it, where its colour
+    /// comes from (own rules or SimHub LED effects), its base colour and its rules. Changes save at once.
+    /// </summary>
+    public class WheelPage : UserControl
+    {
+        readonly AsetekButtonLedsPlugin _plugin;
+        readonly Dictionary<int, Shape> _shapes = new Dictionary<int, Shape>();   // wheel LED index -> shape
+        readonly List<int> _selected = new List<int>();
+        readonly DispatcherTimer _timer;
+        readonly DispatcherTimer _saveTimer;
+        bool _loading;   // true while the editor fills its fields (ignore change events)
+
+        // Editor controls
+        TextBlock _title, _status, _hint, _liveValue;
+        CheckBox _enabledBox, _pluginEnabledBox, _onlyInGameBox;
+        RadioButton _srcRules, _srcSimHub;
+        TextBox _defaultColorBox;
+        Border _defaultSwatch;
+        StackPanel _rulesSection, _ruleEditor, _editorPanel;
+        ListBox _rulesList;
+        TextBox _ruleName, _ruleValue, _ruleColor, _ruleBlink;
+        ComboBox _ruleProperty, _ruleComparison;
+        CheckBox _ruleEnabled, _ruleIgnoreZero;
+        Border _ruleSwatch;
+        Slider _brightness;
+
+        static readonly SolidColorBrush PanelBrush = Hex("#2B2B2B");
+        static readonly SolidColorBrush Body = Hex("#1C1C1C");
+        static readonly SolidColorBrush Rim = Hex("#3A3A3A");
+        static readonly SolidColorBrush TextLight = Hex("#DDDDDD");
+        static readonly SolidColorBrush TextDim = Hex("#8A8A8A");
+        static readonly SolidColorBrush SelectBrush = Hex("#E8762B");   // RaceHub's orange accent
+        static readonly SolidColorBrush LedOff = Hex("#232323");
+        static readonly SolidColorBrush LedOffStroke = Hex("#4A4A4A");
+        readonly Dictionary<int, TextBlock> _badgeText = new Dictionary<int, TextBlock>();
+        readonly Dictionary<int, (Color Color, bool Controlled, bool Selected)> _drawn = new Dictionary<int, (Color, bool, bool)>();
+
+        static readonly string[] Palette = { "#FF0000", "#FF6000", "#FFA000", "#FFD000", "#00FF00", "#00FFFF", "#0060FF", "#8000FF", "#FF00FF", "#FFFFFF", "#202020", "#000000" };
+
+        static readonly string[] CommonProperties =
+        {
+            "DataCorePlugin.GameData.PitLimiterOn",
+            "DataCorePlugin.GameData.IsInPitLane",
+            "DataCorePlugin.GameData.ABSActive",
+            "DataCorePlugin.GameData.TCActive",
+            "DataCorePlugin.GameData.DRSAvailable",
+            "DataCorePlugin.GameData.DRSEnabled",
+            "DataCorePlugin.GameData.Flag_Yellow",
+            "DataCorePlugin.GameData.Flag_Blue",
+            "DataCorePlugin.GameData.Flag_Green",
+            "DataCorePlugin.GameData.Flag_White",
+            "DataCorePlugin.GameData.Flag_Black",
+            "DataCorePlugin.GameData.Flag_Checkered",
+            "DataCorePlugin.GameData.Gear",
+            "DataCorePlugin.GameData.SpeedKmh",
+            "DataCorePlugin.GameData.Rpms",
+            "DataCorePlugin.Computed.Fuel_RemainingLaps",
+            "DataCorePlugin.Computed.Fuel_Percent",
+            "DataCorePlugin.GameRunning",
+        };
+
+        public WheelPage(AsetekButtonLedsPlugin plugin)
+        {
+            _plugin = plugin;
+            Background = Vertical("#222222", "#121212");
+
+            var root = new DockPanel { LastChildFill = true };
+            root.Children.Add(BuildHeader());
+            DockPanel.SetDock(root.Children[0], Dock.Top);
+
+            var editorScroll = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Width = 400, Content = BuildEditor() };
+            DockPanel.SetDock(editorScroll, Dock.Right);
+            root.Children.Add(editorScroll);
+
+            root.Children.Add(new Viewbox { Stretch = Stretch.Uniform, Margin = new Thickness(10), Child = BuildWheel() });
+            Content = root;
+
+            _timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(100) };
+            _timer.Tick += (s, e) => Refresh();
+            _saveTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(600) };
+            _saveTimer.Tick += (s, e) => { _saveTimer.Stop(); _plugin.SaveSettings(); };
+            Loaded += (s, e) => _timer.Start();
+            Unloaded += (s, e) => { _timer.Stop(); if (_saveTimer.IsEnabled) { _saveTimer.Stop(); _plugin.SaveSettings(); } };
+
+            ShowSelection();
+        }
+
+        // ---------------------------------------------------------------- header
+
+        UIElement BuildHeader()
+        {
+            var bar = new WrapPanel { Margin = new Thickness(10, 8, 10, 4) };
+            _pluginEnabledBox = new CheckBox { Content = "Plugin sends to the wheel", Foreground = TextLight, IsChecked = _plugin.Settings.Enabled, Margin = new Thickness(0, 0, 20, 0), VerticalAlignment = VerticalAlignment.Center };
+            _pluginEnabledBox.Click += (s, e) => { _plugin.Settings.Enabled = _pluginEnabledBox.IsChecked == true; ScheduleSave(); };
+            _onlyInGameBox = new CheckBox { Content = "Only while a game runs", Foreground = TextLight, IsChecked = _plugin.Settings.OnlyWhenGameRunning, Margin = new Thickness(0, 0, 20, 0), VerticalAlignment = VerticalAlignment.Center };
+            _onlyInGameBox.Click += (s, e) => { _plugin.Settings.OnlyWhenGameRunning = _onlyInGameBox.IsChecked == true; ScheduleSave(); };
+
+            var bLabel = new TextBlock { Text = "Brightness (own rules)", Foreground = TextLight, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 6, 0) };
+            _brightness = new Slider { Minimum = 10, Maximum = 255, Width = 140, Value = _plugin.Settings.Brightness, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 20, 0) };
+            _brightness.ValueChanged += (s, e) => { _plugin.Settings.Brightness = (int)_brightness.Value; ScheduleSave(); };
+
+            _status = new TextBlock { Foreground = TextDim, VerticalAlignment = VerticalAlignment.Center };
+            bar.Children.Add(_pluginEnabledBox);
+            bar.Children.Add(_onlyInGameBox);
+            bar.Children.Add(bLabel);
+            bar.Children.Add(_brightness);
+            bar.Children.Add(_status);
+            return bar;
+        }
+
+        // ---------------------------------------------------------------- wheel drawing
+
+        // Drawing of the Forte Formula Pro in RaceHub's style; geometry comes from WheelLayout (900 x 600).
+        Canvas BuildWheel()
+        {
+            var c = new Canvas { Width = WheelLayout.Width, Height = WheelLayout.Height, Background = Brushes.Transparent };
+
+            // Body (carbon) with hand openings, rubber grips.
+            var body = Geometry.Parse("F0 " + WheelLayout.BodyPath);
+            c.Children.Add(new Path { Data = body, Fill = Vertical("#3A3A3A", "#1D1D1D"), Stroke = Hex("#555555"), StrokeThickness = 1.5, IsHitTestVisible = false });
+            c.Children.Add(new Path { Data = body, Fill = CarbonBrush(), IsHitTestVisible = false });
+            c.Children.Add(new Path { Data = Geometry.Parse(WheelLayout.GripLeftPath), Fill = Hex("#151515"), Stroke = Hex("#2C2C2C"), IsHitTestVisible = false });
+            c.Children.Add(new Path { Data = Geometry.Parse(WheelLayout.GripRightPath), Fill = Hex("#151515"), Stroke = Hex("#2C2C2C"), IsHitTestVisible = false });
+
+            // Display housing and screen.
+            var h = WheelLayout.Housing;
+            c.Children.Add(Place(new Rectangle { Width = h.W, Height = h.H, RadiusX = 14, RadiusY = 14, Fill = Hex("#0D0D0D"), Stroke = Hex("#3C3C3C"), IsHitTestVisible = false }, h.X, h.Y));
+            var sc = WheelLayout.Screen;
+            var screenFill = new LinearGradientBrush { StartPoint = new Point(0, 0), EndPoint = new Point(1, 1) };
+            screenFill.GradientStops.Add(new GradientStop(Color.FromRgb(0x1B, 0x1B, 0x1B), 0));
+            screenFill.GradientStops.Add(new GradientStop(Color.FromRgb(0x14, 0x14, 0x14), 0.5));
+            screenFill.GradientStops.Add(new GradientStop(Color.FromRgb(0x0C, 0x0C, 0x0C), 0.5));
+            screenFill.GradientStops.Add(new GradientStop(Color.FromRgb(0x08, 0x08, 0x08), 1));
+            c.Children.Add(Place(new Rectangle { Width = sc.W, Height = sc.H, RadiusX = 4, RadiusY = 4, Fill = screenFill, Stroke = Hex("#2A2A2A"), IsHitTestVisible = false }, sc.X, sc.Y));
+            c.Children.Add(Place(new TextBlock { Text = "Click an LED to edit it\nCtrl+click to select several", Foreground = TextDim, FontSize = 13, Width = sc.W, TextAlignment = TextAlignment.Center, IsHitTestVisible = false }, sc.X, sc.Y + 52));
+
+            // Decoration: rocker switches, orange encoders, thumb encoders, captions.
+            foreach (var r in WheelLayout.Rockers)
+            {
+                c.Children.Add(Place(new Rectangle { Width = r.W, Height = r.H, RadiusX = 5, RadiusY = 5, Fill = Hex("#2B2B2B"), Stroke = Hex("#4A4A4A"), IsHitTestVisible = false }, r.X, r.Y));
+                for (int i = 1; i < 5; i++)
+                    c.Children.Add(new Line { X1 = r.X + 5, X2 = r.X + r.W - 5, Y1 = r.Y + i * r.H / 5, Y2 = r.Y + i * r.H / 5, Stroke = Hex("#555555"), StrokeThickness = 2, IsHitTestVisible = false });
+            }
+            foreach (var o in WheelLayout.OrangeKnobs)
+                c.Children.Add(Place(new Ellipse { Width = o.R * 2, Height = o.R * 2, Fill = Radial("#D9783A", "#8A3E14"), Stroke = Hex("#2A1206"), IsHitTestVisible = false }, o.X - o.R, o.Y - o.R));
+            foreach (var x in WheelLayout.Hexes)
+            {
+                var pts = new PointCollection();
+                for (int i = 0; i < 6; i++) pts.Add(new Point(x.X + x.R * Math.Cos(Math.PI / 3 * i), x.Y + x.R * Math.Sin(Math.PI / 3 * i)));
+                c.Children.Add(new Polygon { Points = pts, Fill = Hex("#1B1B1B"), Stroke = Hex("#888888"), StrokeThickness = 1.5, IsHitTestVisible = false });
+            }
+            foreach (var cap in WheelLayout.Captions)
+            {
+                bool logo = cap.Text == "FORTE";
+                var t = new TextBlock { Text = cap.Text, FontSize = cap.Size, Foreground = logo ? Hex("#BBBBBB") : TextDim, FontWeight = logo ? FontWeights.Bold : FontWeights.Normal, IsHitTestVisible = false };
+                c.Children.Add(Place(t, cap.X, cap.Y - cap.Size));   // captions are given by baseline
+            }
+
+            // LEDs: rev lights and flags.
+            foreach (var g in WheelLayout.Segments)
+                AddLed(c, g.Index, new Rectangle { Width = g.W, Height = g.H, RadiusX = 2, RadiusY = 2 }, g.X, g.Y);
+
+            // Arrows.
+            foreach (var a in WheelLayout.Arrows)
+            {
+                var tri = new Polygon { Points = new PointCollection { new Point(0, 14), new Point(7, 0), new Point(14, 14) }, RenderTransform = new RotateTransform(a.Angle, 7, 7) };
+                AddLed(c, a.Index, tri, a.X - 7, a.Y - 7);
+            }
+
+            // Push buttons with their label badge (the LED).
+            foreach (var b in WheelLayout.Buttons)
+            {
+                double r = WheelLayout.ButtonRadius;
+                int idx = b.Index;
+                var bezel = new Ellipse { Width = (r + 4) * 2, Height = (r + 4) * 2, Fill = Hex("#111111"), Stroke = Hex("#3A3A3A"), Cursor = Cursors.Hand };
+                var cap = new Ellipse { Width = r * 2, Height = r * 2, Fill = ButtonFill(), IsHitTestVisible = false };
+                bezel.MouseLeftButtonDown += (s, e) => { Select(idx, (Keyboard.Modifiers & ModifierKeys.Control) != 0); e.Handled = true; };
+                c.Children.Add(Place(bezel, b.BtnX - r - 4, b.BtnY - r - 4));
+                c.Children.Add(Place(cap, b.BtnX - r, b.BtnY - r));
+
+                double bx = b.BtnX - WheelLayout.BadgeW / 2, by = b.BtnY - r - WheelLayout.BadgeGap - WheelLayout.BadgeH;
+                AddLed(c, idx, new Rectangle { Width = WheelLayout.BadgeW, Height = WheelLayout.BadgeH, RadiusX = 4, RadiusY = 4 }, bx, by);
+                var label = new TextBlock { Text = b.Label, FontSize = 11, FontWeight = FontWeights.Bold, Width = WheelLayout.BadgeW, TextAlignment = TextAlignment.Center, Foreground = Hex("#9A9A9A"), IsHitTestVisible = false };
+                _badgeText[idx] = label;
+                c.Children.Add(Place(label, bx, by + 2));
+            }
+
+            // Rotary knobs with their LED rings.
+            foreach (var ring in WheelLayout.Rings)
+            {
+                for (int i = 0; i < 4; i++)
+                    AddLed(c, ring.Indexes[i], new Path { Data = Arc(ring.X, ring.Y, WheelLayout.RingOuter, WheelLayout.RingInner, -45 + i * 90 + 4, 45 + i * 90 - 4) }, 0, 0);
+                double k = WheelLayout.KnobRadius;
+                c.Children.Add(Place(new Ellipse { Width = k * 2, Height = k * 2, Fill = Radial("#262626", "#111111", "#777777"), Stroke = Hex("#555555"), IsHitTestVisible = false }, ring.X - k, ring.Y - k));
+                for (int i = 0; i < 16; i++)
+                {
+                    double an = i * Math.PI / 8;
+                    c.Children.Add(new Line { X1 = ring.X + (k - 7) * Math.Cos(an), Y1 = ring.Y + (k - 7) * Math.Sin(an), X2 = ring.X + (k - 1) * Math.Cos(an), Y2 = ring.Y + (k - 1) * Math.Sin(an), Stroke = Hex("#3C3C3C"), StrokeThickness = 2, IsHitTestVisible = false });
+                }
+                c.Children.Add(Place(new TextBlock { Text = ring.Label, FontSize = 11, Foreground = TextDim, Width = 80, TextAlignment = TextAlignment.Center, IsHitTestVisible = false }, ring.X - 40, ring.Y + WheelLayout.RingOuter + 2));
+            }
+            return c;
+        }
+
+        void AddLed(Canvas c, int index, Shape shape, double x, double y)
+        {
+            shape.Fill = LedOff;
+            shape.Stroke = LedOffStroke;
+            shape.StrokeThickness = 1;
+            shape.Cursor = Cursors.Hand;
+            shape.ToolTip = $"{LedLayout.LabelOf(index)}  (LED {index}, effects position {PositionOf(index)})";
+            shape.MouseLeftButtonDown += (s, e) => { Select(index, (Keyboard.Modifiers & ModifierKeys.Control) != 0); e.Handled = true; };
+            _shapes[index] = shape;
+            c.Children.Add(Place(shape, x, y));
+        }
+
+        static Brush Vertical(string top, string bottom) =>
+            new LinearGradientBrush((Color)ColorConverter.ConvertFromString(top), (Color)ColorConverter.ConvertFromString(bottom), 90);
+
+        static Brush Radial(string centre, string edge, string rim = null)
+        {
+            var b = new RadialGradientBrush();
+            b.GradientStops.Add(new GradientStop((Color)ColorConverter.ConvertFromString(centre), 0));
+            if (rim == null) b.GradientStops.Add(new GradientStop((Color)ColorConverter.ConvertFromString(edge), 1));
+            else
+            {
+                b.GradientStops.Add(new GradientStop((Color)ColorConverter.ConvertFromString(edge), 0.8));
+                b.GradientStops.Add(new GradientStop((Color)ColorConverter.ConvertFromString(rim), 1));
+            }
+            return b;
+        }
+
+        static Brush ButtonFill() => Radial("#1A1A1A", "#0B0B0B", "#6A6A6A");
+
+        /// <summary>Subtle diagonal weave, like RaceHub's carbon texture.</summary>
+        static Brush CarbonBrush()
+        {
+            var drawing = new GeometryDrawing(new SolidColorBrush(Color.FromArgb(9, 255, 255, 255)), null, new RectangleGeometry(new Rect(0, 0, 3, 6)));
+            return new DrawingBrush(drawing)
+            {
+                TileMode = TileMode.Tile,
+                Viewport = new Rect(0, 0, 6, 6),
+                ViewportUnits = BrushMappingMode.Absolute,
+                Viewbox = new Rect(0, 0, 6, 6),
+                ViewboxUnits = BrushMappingMode.Absolute,
+                Transform = new RotateTransform(45),
+            };
+        }
+
+        static int PositionOf(int index)
+        {
+            var p = LedLayout.Positions;
+            for (int i = 0; i < p.Length; i++) if (p[i].Index == index) return i + 1;
+            return 0;
+        }
+
+        static Path Triangle(double x1, double y1, double x2, double y2, double x3, double y3, double angle)
+        {
+            var g = new PathGeometry();
+            var f = new PathFigure { StartPoint = new Point(x1, y1), IsClosed = true };
+            f.Segments.Add(new LineSegment(new Point(x2, y2), true));
+            f.Segments.Add(new LineSegment(new Point(x3, y3), true));
+            g.Figures.Add(f);
+            return new Path { Data = g, RenderTransform = new RotateTransform(angle, 7, 7) };
+        }
+
+        static Geometry Arc(double cx, double cy, double rOuter, double rInner, double startDeg, double endDeg)
+        {
+            Point P(double r, double deg) { double a = (deg - 90) * Math.PI / 180; return new Point(cx + r * Math.Cos(a), cy + r * Math.Sin(a)); }
+            var f = new PathFigure { StartPoint = P(rOuter, startDeg), IsClosed = true };
+            f.Segments.Add(new ArcSegment(P(rOuter, endDeg), new Size(rOuter, rOuter), 0, false, SweepDirection.Clockwise, true));
+            f.Segments.Add(new LineSegment(P(rInner, endDeg), true));
+            f.Segments.Add(new ArcSegment(P(rInner, startDeg), new Size(rInner, rInner), 0, false, SweepDirection.Counterclockwise, true));
+            var g = new PathGeometry();
+            g.Figures.Add(f);
+            return g;
+        }
+
+        static UIElement Place(UIElement e, double x, double y)
+        {
+            Canvas.SetLeft(e, x);
+            Canvas.SetTop(e, y);
+            return e;
+        }
+
+        // ---------------------------------------------------------------- editor panel
+
+        UIElement BuildEditor()
+        {
+            _editorPanel = new StackPanel { Margin = new Thickness(10) };
+            _title = new TextBlock { FontSize = 18, FontWeight = FontWeights.Bold, Foreground = TextLight, TextWrapping = TextWrapping.Wrap };
+            _hint = new TextBlock { Foreground = TextDim, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 10) };
+            _editorPanel.Children.Add(_title);
+            _editorPanel.Children.Add(new Border { Height = 1, Background = Hex("#555555"), Margin = new Thickness(0, 6, 0, 0) });
+            _editorPanel.Children.Add(_hint);
+            var deselect = new TextBlock { Text = "Deselect all", Foreground = TextDim, TextDecorations = TextDecorations.Underline, Cursor = Cursors.Hand, Margin = new Thickness(0, 0, 0, 8) };
+            deselect.MouseLeftButtonDown += (s2, e2) => { _selected.Clear(); ShowSelection(); Refresh(); };
+            _editorPanel.Children.Add(deselect);
+
+            _enabledBox = new CheckBox { Content = "Plugin controls this LED (RaceHub leaves it alone)", Foreground = TextLight, Margin = new Thickness(0, 4, 0, 8) };
+            _enabledBox.Click += (s, e) => ForSelected(l => l.Enabled = _enabledBox.IsChecked == true);
+            _editorPanel.Children.Add(_enabledBox);
+
+            _editorPanel.Children.Add(Caption("Colour source"));
+            _srcRules = new RadioButton { Content = "Own rules (below)", GroupName = "src", Foreground = TextLight };
+            _srcSimHub = new RadioButton { Content = "SimHub LED effects (tab 'SimHub LED effects')", GroupName = "src", Foreground = TextLight, Margin = new Thickness(0, 2, 0, 8) };
+            _srcRules.Checked += (s, e) => { ForSelected(l => l.Source = LedSource.Rules); UpdateRulesVisibility(); };
+            _srcSimHub.Checked += (s, e) => { ForSelected(l => l.Source = LedSource.SimHub); UpdateRulesVisibility(); };
+            _editorPanel.Children.Add(_srcRules);
+            _editorPanel.Children.Add(_srcSimHub);
+
+            _rulesSection = new StackPanel();
+            _rulesSection.Children.Add(Caption("Base colour (when no rule matches)"));
+            _rulesSection.Children.Add(ColorRow(out _defaultColorBox, out _defaultSwatch, hex => ForSelected(l => l.DefaultColor = hex)));
+
+            _rulesSection.Children.Add(Caption("Rules (first match wins)"));
+            _rulesList = new ListBox { Height = 140, Background = Body, Foreground = TextLight, BorderBrush = Rim };
+            _rulesList.SelectionChanged += (s, e) => ShowRule();
+            _rulesSection.Children.Add(_rulesList);
+
+            var ruleButtons = new WrapPanel { Margin = new Thickness(0, 4, 0, 6) };
+            ruleButtons.Children.Add(SmallButton("Add", AddRule));
+            ruleButtons.Children.Add(SmallButton("Remove", RemoveRule));
+            ruleButtons.Children.Add(SmallButton("Up", () => MoveRule(-1)));
+            ruleButtons.Children.Add(SmallButton("Down", () => MoveRule(1)));
+            ruleButtons.Children.Add(SmallButton("Copy rules to selection", CopyRulesToSelection));
+            _rulesSection.Children.Add(ruleButtons);
+
+            _ruleEditor = new StackPanel { Margin = new Thickness(0, 4, 0, 0) };
+            _ruleEditor.Children.Add(Caption("Name"));
+            _ruleName = Input(t => EditRule(r => r.Name = t));
+            _ruleEditor.Children.Add(_ruleName);
+
+            _ruleEditor.Children.Add(Caption("SimHub property (pick or type any property name)"));
+            _ruleProperty = new ComboBox { IsEditable = true, ItemsSource = CommonProperties };
+            _ruleProperty.AddHandler(TextBoxBase.TextChangedEvent, new TextChangedEventHandler((s, e) => EditRule(r => r.Property = _ruleProperty.Text.Trim())));
+            _ruleEditor.Children.Add(_ruleProperty);
+            _liveValue = new TextBlock { Foreground = TextDim, Margin = new Thickness(0, 2, 0, 4) };
+            _ruleEditor.Children.Add(_liveValue);
+
+            _ruleEditor.Children.Add(Caption("Condition"));
+            var condRow = new DockPanel();
+            _ruleComparison = new ComboBox { Width = 150, ItemsSource = Enum.GetValues(typeof(Comparison)) };
+            _ruleComparison.SelectionChanged += (s, e) => { if (_ruleComparison.SelectedItem is Comparison c) EditRule(r => r.Comparison = c); };
+            DockPanel.SetDock(_ruleComparison, Dock.Left);
+            condRow.Children.Add(_ruleComparison);
+            _ruleValue = Input(t => { if (double.TryParse(t.Replace(',', '.'), NumberStyles.Float, CultureInfo.InvariantCulture, out var v)) EditRule(r => r.Value = v); });
+            _ruleValue.Margin = new Thickness(6, 0, 0, 0);
+            condRow.Children.Add(_ruleValue);
+            _ruleEditor.Children.Add(condRow);
+
+            _ruleEditor.Children.Add(Caption("Colour"));
+            _ruleEditor.Children.Add(ColorRow(out _ruleColor, out _ruleSwatch, hex => EditRule(r => r.Color = hex)));
+
+            _ruleEditor.Children.Add(Caption("Blink (ms on/off, 0 = steady)"));
+            _ruleBlink = Input(t => { if (int.TryParse(t, out var v) && v >= 0) EditRule(r => r.BlinkMs = v); });
+            _ruleEditor.Children.Add(_ruleBlink);
+
+            _ruleIgnoreZero = new CheckBox { Content = "Ignore while the value is 0 (e.g. fuel laps before the first lap)", Foreground = TextLight, Margin = new Thickness(0, 6, 0, 0) };
+            _ruleIgnoreZero.Click += (s, e) => EditRule(r => r.IgnoreZero = _ruleIgnoreZero.IsChecked == true);
+            _ruleEditor.Children.Add(_ruleIgnoreZero);
+            _ruleEnabled = new CheckBox { Content = "Rule active", Foreground = TextLight, Margin = new Thickness(0, 4, 0, 0) };
+            _ruleEnabled.Click += (s, e) => EditRule(r => r.Enabled = _ruleEnabled.IsChecked == true);
+            _ruleEditor.Children.Add(_ruleEnabled);
+
+            _rulesSection.Children.Add(_ruleEditor);
+            _editorPanel.Children.Add(_rulesSection);
+            return _editorPanel;
+        }
+
+        StackPanel ColorRow(out TextBox box, out Border swatch, Action<string> onChange)
+        {
+            var panel = new StackPanel();
+            var row = new DockPanel();
+            var sw = new Border { Width = 28, Height = 22, BorderBrush = Rim, BorderThickness = new Thickness(1), Margin = new Thickness(0, 0, 6, 0) };
+            DockPanel.SetDock(sw, Dock.Left);
+            row.Children.Add(sw);
+            var tb = new TextBox();
+            tb.TextChanged += (s, e) =>
+            {
+                var hex = NormalizeHex(tb.Text);
+                if (hex == null) return;
+                sw.Background = Hex(hex);
+                onChange(hex);
+            };
+            row.Children.Add(tb);
+            panel.Children.Add(row);
+
+            var pal = new WrapPanel { Margin = new Thickness(34, 4, 0, 0) };
+            foreach (var hex in Palette)
+            {
+                var b = new Border { Width = 20, Height = 20, Margin = new Thickness(0, 0, 4, 4), Background = Hex(hex), BorderBrush = Rim, BorderThickness = new Thickness(1), Cursor = Cursors.Hand, ToolTip = hex };
+                b.MouseLeftButtonDown += (s, e) => tb.Text = hex;
+                pal.Children.Add(b);
+            }
+            panel.Children.Add(pal);
+            box = tb;
+            swatch = sw;
+            return panel;
+        }
+
+        TextBlock Caption(string text) => new TextBlock { Text = text, Foreground = TextDim, Margin = new Thickness(0, 8, 0, 2) };
+
+        TextBox Input(Action<string> onChange)
+        {
+            var tb = new TextBox();
+            tb.TextChanged += (s, e) => onChange(tb.Text);
+            return tb;
+        }
+
+        Button SmallButton(string text, Action onClick)
+        {
+            var b = new Button { Content = text, Margin = new Thickness(0, 0, 6, 4), Padding = new Thickness(8, 2, 8, 2) };
+            b.Click += (s, e) => onClick();
+            return b;
+        }
+
+        // ---------------------------------------------------------------- selection & editing
+
+        void Select(int index, bool add)
+        {
+            if (!add) _selected.Clear();
+            if (add && _selected.Contains(index)) _selected.Remove(index); else if (!_selected.Contains(index)) _selected.Add(index);
+            ShowSelection();
+            Refresh();
+        }
+
+        LedConfig Led(int index) => _plugin.Settings.Leds.FirstOrDefault(l => l.Index == index);
+        LedConfig First => _selected.Count > 0 ? Led(_selected[0]) : null;
+
+        void ShowSelection()
+        {
+            _loading = true;
+            try
+            {
+                foreach (var kv in _shapes)
+                {
+                    bool sel = _selected.Contains(kv.Key);
+                    kv.Value.StrokeThickness = sel ? 2.5 : 1;
+                }
+
+                var first = First;
+                bool any = first != null;
+                foreach (UIElement child in _editorPanel.Children)
+                    if (child != _title && child != _hint && !(child is Border) && !(child is TextBlock)) child.IsEnabled = any;
+
+                if (!any)
+                {
+                    _title.Text = "Select one or more LEDs";
+                    _hint.Text = "Click an LED on the wheel. LEDs the plugin controls glow in their live colour; LEDs RaceHub controls only show a faint hint.";
+                    _rulesList.ItemsSource = null;
+                    _ruleEditor.Visibility = Visibility.Collapsed;
+                    return;
+                }
+
+                _title.Text = _selected.Count == 1 ? first.Label : $"{_selected.Count} LEDs selected";
+                _hint.Text = _selected.Count == 1
+                    ? $"LED {first.Index} · effects position {PositionOf(first.Index)}"
+                    : "Changes to the checkbox, colour source and base colour apply to all selected LEDs. The rules shown are those of " + first.Label + ".";
+                _enabledBox.IsChecked = first.Enabled;
+                _srcRules.IsChecked = first.Source == LedSource.Rules;
+                _srcSimHub.IsChecked = first.Source == LedSource.SimHub;
+                _defaultColorBox.Text = first.DefaultColor;
+                _defaultSwatch.Background = Hex(NormalizeHex(first.DefaultColor) ?? "#000000");
+                RefreshRulesList(0);
+                UpdateRulesVisibility();
+            }
+            finally { _loading = false; }
+        }
+
+        void UpdateRulesVisibility()
+        {
+            var first = First;
+            _rulesSection.Visibility = first != null && first.Source == LedSource.Rules ? Visibility.Visible : Visibility.Collapsed;
+        }
+
+        void RefreshRulesList(int selectIndex)
+        {
+            var first = First;
+            bool wasLoading = _loading;
+            _loading = true;
+            try
+            {
+                _rulesList.ItemsSource = first?.Rules.Select(Describe).ToList();
+                if (first != null && first.Rules.Count > 0)
+                    _rulesList.SelectedIndex = Math.Max(0, Math.Min(selectIndex, first.Rules.Count - 1));
+            }
+            finally { _loading = wasLoading; }
+            ShowRule();
+        }
+
+        static string Describe(LedRule r)
+        {
+            string cond = r.Comparison == Comparison.IsTrue ? "is on" : r.Comparison == Comparison.IsFalse ? "is off"
+                        : $"{Symbol(r.Comparison)} {r.Value.ToString(CultureInfo.InvariantCulture)}";
+            string prop = r.Property.Split('.').LastOrDefault() ?? "";
+            return $"{(r.Enabled ? "" : "(off) ")}{(string.IsNullOrEmpty(r.Name) ? prop : r.Name)}: {prop} {cond} → {r.Color}{(r.BlinkMs > 0 ? $" blink {r.BlinkMs}" : "")}";
+        }
+
+        static string Symbol(Comparison c) => c == Comparison.Greater ? ">" : c == Comparison.GreaterOrEqual ? ">=" : c == Comparison.Less ? "<"
+                                           : c == Comparison.LessOrEqual ? "<=" : c == Comparison.Equal ? "=" : c == Comparison.NotEqual ? "≠" : c.ToString();
+
+        LedRule CurrentRule
+        {
+            get
+            {
+                var first = First;
+                int i = _rulesList.SelectedIndex;
+                return first != null && i >= 0 && i < first.Rules.Count ? first.Rules[i] : null;
+            }
+        }
+
+        void ShowRule()
+        {
+            var r = CurrentRule;
+            _ruleEditor.Visibility = r == null ? Visibility.Collapsed : Visibility.Visible;
+            if (r == null) return;
+            bool wasLoading = _loading;
+            _loading = true;
+            try
+            {
+                _ruleName.Text = r.Name;
+                _ruleProperty.Text = r.Property;
+                _ruleComparison.SelectedItem = r.Comparison;
+                _ruleValue.Text = r.Value.ToString(CultureInfo.InvariantCulture);
+                _ruleColor.Text = r.Color;
+                _ruleSwatch.Background = Hex(NormalizeHex(r.Color) ?? "#000000");
+                _ruleBlink.Text = r.BlinkMs.ToString();
+                _ruleIgnoreZero.IsChecked = r.IgnoreZero;
+                _ruleEnabled.IsChecked = r.Enabled;
+                _ruleValue.IsEnabled = r.Comparison != Comparison.IsTrue && r.Comparison != Comparison.IsFalse;
+            }
+            finally { _loading = wasLoading; }
+        }
+
+        void ForSelected(Action<LedConfig> change)
+        {
+            if (_loading) return;
+            lock (_plugin.SettingsLock)
+                foreach (var i in _selected) { var l = Led(i); if (l != null) change(l); }
+            ScheduleSave();
+        }
+
+        void EditRule(Action<LedRule> change)
+        {
+            if (_loading) return;
+            var r = CurrentRule;
+            if (r == null) return;
+            lock (_plugin.SettingsLock) change(r);
+            _ruleValue.IsEnabled = r.Comparison != Comparison.IsTrue && r.Comparison != Comparison.IsFalse;
+            // Refresh the description of this row only.
+            int i = _rulesList.SelectedIndex;
+            if (_rulesList.ItemsSource is List<string> items && i >= 0 && i < items.Count)
+            {
+                items[i] = Describe(r);
+                _loading = true;
+                try { _rulesList.Items.Refresh(); _rulesList.SelectedIndex = i; } finally { _loading = false; }
+            }
+            ScheduleSave();
+        }
+
+        void AddRule()
+        {
+            var first = First;
+            if (first == null) return;
+            lock (_plugin.SettingsLock)
+                first.Rules.Add(new LedRule { Name = "New rule", Property = "DataCorePlugin.GameData.PitLimiterOn", Comparison = Comparison.IsTrue, Color = "#FF0000" });
+            RefreshRulesList(first.Rules.Count - 1);
+            ScheduleSave();
+        }
+
+        void RemoveRule()
+        {
+            var first = First;
+            int i = _rulesList.SelectedIndex;
+            if (first == null || i < 0 || i >= first.Rules.Count) return;
+            lock (_plugin.SettingsLock) first.Rules.RemoveAt(i);
+            RefreshRulesList(i);
+            ScheduleSave();
+        }
+
+        void MoveRule(int delta)
+        {
+            var first = First;
+            int i = _rulesList.SelectedIndex, j = i + delta;
+            if (first == null || i < 0 || j < 0 || j >= first.Rules.Count) return;
+            lock (_plugin.SettingsLock)
+            {
+                var r = first.Rules[i];
+                first.Rules.RemoveAt(i);
+                first.Rules.Insert(j, r);
+            }
+            RefreshRulesList(j);
+            ScheduleSave();
+        }
+
+        void CopyRulesToSelection()
+        {
+            var first = First;
+            if (first == null || _selected.Count < 2) return;
+            var json = Newtonsoft.Json.JsonConvert.SerializeObject(first.Rules);
+            lock (_plugin.SettingsLock)
+                foreach (var i in _selected.Skip(1))
+                {
+                    var l = Led(i);
+                    if (l == null) continue;
+                    l.Rules = Newtonsoft.Json.JsonConvert.DeserializeObject<List<LedRule>>(json);
+                    l.DefaultColor = first.DefaultColor;
+                    l.Source = first.Source;
+                }
+            ScheduleSave();
+        }
+
+        void ScheduleSave()
+        {
+            _saveTimer.Stop();
+            _saveTimer.Start();
+        }
+
+        // ---------------------------------------------------------------- live refresh
+
+        void Refresh()
+        {
+            foreach (var kv in _shapes)
+            {
+                var led = Led(kv.Key);
+                var c = _plugin.GetPreview(kv.Key);
+                bool controlled = led != null && led.Enabled;
+                bool selected = _selected.Contains(kv.Key);
+                var col = Color.FromRgb(c.R, c.G, c.B);
+                if (_drawn.TryGetValue(kv.Key, out var last) && last.Color == col && last.Controlled == controlled && last.Selected == selected) continue;
+                _drawn[kv.Key] = (col, controlled, selected);
+
+                bool off = c.R < 6 && c.G < 6 && c.B < 6;
+                bool lit = !off && controlled;
+                var shape = kv.Value;
+                if (lit)
+                {
+                    // Plugin controls it and it is on: full colour with a soft glow, like a lit LED.
+                    shape.Fill = new SolidColorBrush(col);
+                    shape.Effect = new System.Windows.Media.Effects.DropShadowEffect { Color = col, ShadowDepth = 0, BlurRadius = 12, Opacity = 0.85 };
+                }
+                else if (!off)
+                {
+                    // RaceHub controls it: only a faint tint of the plugin's colour.
+                    shape.Fill = new SolidColorBrush(Color.FromRgb((byte)(0x23 + c.R / 5), (byte)(0x23 + c.G / 5), (byte)(0x23 + c.B / 5)));
+                    shape.Effect = null;
+                }
+                else
+                {
+                    shape.Fill = LedOff;
+                    shape.Effect = null;
+                }
+                shape.Stroke = selected ? SelectBrush : lit ? new SolidColorBrush(col) : LedOffStroke;
+                if (_badgeText.TryGetValue(kv.Key, out var label))
+                    label.Foreground = lit ? Hex("#111111") : Hex("#9A9A9A");
+            }
+
+            var s = _plugin.Settings;
+            _status.Text = $"{(s.Enabled ? "Sending" : "Not sending")} · {(_plugin.GameRunning ? "game running" : "no game")} · wheel: {_plugin.ConnectionStatus}" +
+                           (_plugin.Engine == null ? " · SimHub LED effects unavailable" : "");
+
+            var r = CurrentRule;
+            _liveValue.Text = r == null ? "" : "Live value: " + (_plugin.GetLiveValue(r.Property) is string v && v.Length > 0 ? v : "(start a game to see it)");
+        }
+
+        // ---------------------------------------------------------------- helpers
+
+        static string NormalizeHex(string text)
+        {
+            if (string.IsNullOrWhiteSpace(text)) return null;
+            var t = text.Trim().TrimStart('#');
+            if (t.Length != 6 || !int.TryParse(t, NumberStyles.HexNumber, CultureInfo.InvariantCulture, out _)) return null;
+            return "#" + t.ToUpperInvariant();
+        }
+
+        static SolidColorBrush Hex(string hex)
+        {
+            var c = (Color)ColorConverter.ConvertFromString(hex);
+            var b = new SolidColorBrush(c);
+            b.Freeze();
+            return b;
+        }
+    }
+}

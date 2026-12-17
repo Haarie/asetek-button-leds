@@ -1,0 +1,8 @@
+bin/
+obj/
+*.user
+.vs/
+*.log
+# personal files, never commit
+*.Settings.json
+src/UI/wheel_bg.jpg
