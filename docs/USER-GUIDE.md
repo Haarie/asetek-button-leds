@@ -1,0 +1,198 @@
+# User guide
+
+This guide takes you from a fresh install to a wheel whose button LEDs react to the game.
+For how it works inside, see [HOW-IT-WORKS.md](HOW-IT-WORKS.md).
+
+Tested with: Asetek Forte Formula Pro, RaceHub 4.5.2, Windows 11.
+
+---
+
+## 1. What you need
+
+- **SimHub**, installed in `C:\Program Files (x86)\SimHub` (another folder works, see step 2).
+- **RaceHub**, with the wheel working normally.
+- **The .NET SDK** (8 or newer), to build the plugin: `winget install Microsoft.DotNet.SDK.8`.
+- **Git** (optional), to download and update the source: `winget install --id Git.Git -e`.
+
+## 2. Build and install the plugin
+
+1. Close SimHub completely (also from the tray).
+2. Open PowerShell **as administrator** (the build copies a file into Program Files).
+3. Run:
+   ```
+   git clone https://github.com/Haarie/asetek-button-leds.git
+   cd asetek-button-leds\src
+   dotnet build -c Release
+   ```
+   If SimHub is somewhere else: `dotnet build -c Release -p:SimHubPath="D:\Games\SimHub"`.
+4. Start SimHub. It asks whether to enable the new plugin **Asetek Button LEDs**: allow it.
+
+The build copies `AsetekButtonLeds.dll` into the SimHub folder. To update later, close SimHub,
+run `git pull` and build again.
+
+## 3. First run: connect to the wheel
+
+The plugin starts switched off and in dry-run mode, so nothing happens until you set it up.
+
+1. Close SimHub.
+2. Open `C:\Program Files (x86)\SimHub\PluginsData\Common\AsetekButtonLedsPlugin.Settings.json`
+   in a text editor and set:
+   ```json
+   "Enabled": true,
+   "DryRun": false,
+   "VendorIdHex": "2433",
+   "ProductIdHex": "F402",
+   ```
+3. Start SimHub.
+
+`2433` / `F402` are the Forte Formula Pro wheel. For another Asetek wheel, run
+`powershell -ExecutionPolicy Bypass -File tools\Find-AsetekHid.ps1` with the wheel connected and use
+the wheel's ids (not the wheelbase's, which shows up as a separate device).
+
+## 4. Install the RaceHub patch (recommended)
+
+RaceHub keeps repainting every LED on the wheel. Without the patch the plugin wins by repeating its
+colours very often, but you will still see a little flicker. The patch makes RaceHub skip the LEDs the
+plugin controls. See [racehub-patch/README.md](../racehub-patch/README.md) for the build and install steps.
+
+Run the patcher again after every RaceHub update.
+
+## 5. Where to find the settings
+
+You get the same page in two places:
+
+- **Devices → Asetek RaceHub LEDs and display**: two extra tabs, **Button LEDs** and
+  **Button LED effects**, next to SimHub's own LCD / LEDs / Controls tabs.
+- **Additional plugins → Asetek LEDs** in the left menu, if the device tabs aren't available.
+
+### The Button LEDs tab
+
+At the top:
+
+| Control | What it does |
+|---|---|
+| Plugin sends to the wheel | Master switch. Off = the plugin sends nothing and RaceHub keeps every LED. |
+| Only while a game runs | On = the plugin only sends while SimHub sees a running game. |
+| Brightness (own rules) | Scales every colour that comes from your own rules (0-255). |
+| Status line | Sending or not, whether a game is running, and the wheel connection (e.g. `Connected (64 B out)`, `Wheel HID interface not found`). |
+
+Below that is a drawing of the wheel. LEDs the plugin controls glow in their live colour; LEDs RaceHub
+still controls only show a faint outline.
+
+- **Click** an LED to edit it. **Ctrl+click** to select several and edit them together.
+- **Deselect all** clears the selection.
+
+Changes save automatically after a short pause.
+
+### Editing an LED
+
+1. Tick **Plugin controls this LED**. From now on RaceHub leaves it alone (when the patch is installed,
+   the skip list is updated for you).
+2. Choose the **Colour source**:
+   - **Own rules**: a base colour plus your own rules (below).
+   - **SimHub LED effects**: the colour comes from SimHub's normal LED effects editor, in the
+     **Button LED effects** tab. Use this for RPM bars, flags, formulas or shared LED profiles.
+3. Set the **Base colour**: shown when no rule matches. Black means off.
+
+### Rules
+
+Rules are checked from top to bottom; the **first rule that matches wins**. If none matches, the LED
+shows its base colour.
+
+| Field | Meaning |
+|---|---|
+| Name | Your label, only for you. |
+| SimHub property | Any SimHub property. Pick one from the list or type the name. The live value is shown underneath. |
+| Condition | Is true, Is false, >, ≥, <, ≤, =, ≠. The last six compare against the value you enter. |
+| Colour | Colour while the rule matches. |
+| Blink | 0 = steady. Otherwise on/off time in milliseconds (250 = fast, 500 = slow). |
+| Ignore while the value is 0 | Skips the rule while the property is 0 or missing. Useful for values that only become valid after a lap, such as fuel laps. |
+| Rule active | Switch a rule off without deleting it. |
+
+**Add / Remove / Up / Down** manage the list. **Copy rules to selection** copies the rules of the LED
+you are editing to every selected LED (handy for the four LEDs of a ring).
+
+### Examples (included in the default settings)
+
+| LED | Rule |
+|---|---|
+| PIT | `DataCorePlugin.GameData.PitLimiterOn` is true → blue, blink 250 ms |
+| TC ring | `DataCorePlugin.GameData.TCActive` is true → yellow |
+| OK | `DataCorePlugin.Computed.Fuel_RemainingLaps` < 2 → red, blink 400 ms (ignore 0) |
+| OK | `DataCorePlugin.Computed.Fuel_RemainingLaps` < 5 → orange (ignore 0) |
+
+The example LEDs start switched off; tick **Plugin controls this LED** to use them.
+
+Other useful properties: `DataCorePlugin.GameData.ABSActive`, `DataCorePlugin.GameData.Flag_Yellow`,
+`DataCorePlugin.GameData.Flag_Blue`, `DataCorePlugin.GameData.SpeedKmh`,
+`DataCorePlugin.GameData.Gear`, `DataCorePlugin.GameData.Rpms`.
+
+### The Button LED effects tab
+
+SimHub's own LED effects editor, sized for all 47 wheel LEDs. It only affects LEDs whose colour source
+is **SimHub LED effects**. The positions in this editor are:
+
+| Position | LED |
+|---|---|
+| 1-15 | rev lights, left to right |
+| 16-18 | left flags, top to bottom |
+| 19-21 | right flags, top to bottom |
+| 22, 23 | left arrows (outer, inner) |
+| 24, 25 | right arrows (inner, outer) |
+| 26-35 | FLSH, WIPR, LC, PIT, VSR, LGHT, IGN, STRT, OK, RAD |
+| 36-39 | TC ring |
+| 40-43 | TC2 ring |
+| 44-47 | ENGINE ring |
+
+## 6. Actions (Controls and events)
+
+The plugin adds these actions, which you can put on a wheel button or a Stream Deck key:
+
+| Action | What it does |
+|---|---|
+| `AsetekButtonLedsPlugin.ToggleEnabled` | Switch the plugin on/off. |
+| `AsetekButtonLedsPlugin.IdentifyLeds` | Lights LED 1, 2, 3 … one at a time and logs each number. For mapping a new wheel. |
+| `AsetekButtonLedsPlugin.IdentifyNext` / `IdentifyStop` | Step or stop the identify scan. |
+| `AsetekButtonLedsPlugin.ShowBands` | 15-second colour test in fixed bands. |
+| `AsetekButtonLedsPlugin.ReleaseControl` | Hands all LEDs back to the wheel (RaceHub's stored colours). |
+| `AsetekButtonLedsPlugin.ReloadSettings` | Re-reads the settings file without restarting SimHub. |
+
+Properties for dashboards: `AsetekButtonLedsPlugin.Enabled`, `.DryRun`, `.Status`, `.FramesSent`,
+`.IdentifyIndex`.
+
+## 7. Settings file reference
+
+`SimHub\PluginsData\Common\AsetekButtonLedsPlugin.Settings.json`. Close SimHub before editing it by hand
+(or use the ReloadSettings action).
+
+| Setting | Default | Meaning |
+|---|---|---|
+| Enabled | false | Master switch. |
+| DryRun | true | Log packets instead of sending them. |
+| VendorIdHex / ProductIdHex | "" | Wheel USB ids (`2433` / `F402`). |
+| InterfaceHint | "" | Optional extra filter on the HID device path, e.g. `col02`. |
+| ManageRaceHubSkipList | true | Keep RaceHub's `SkipLeds.txt` equal to the LEDs the plugin controls. |
+| TakeExternalControl | false | Switch the wheel's LEDs to external control on connect. |
+| ReleaseState | 2 | LED state to return to after Identify / ReleaseControl (2 = standalone). |
+| MinSendIntervalMs | 33 | How often colours are recalculated from game data (33 ms ≈ 30×/s). |
+| RepeatHz | 120 | How often colours are repeated to the wheel (10-500). Lower it once the RaceHub patch is installed. |
+| Brightness | 160 | 0-255, for colours from your own rules. |
+| OnlyWhenGameRunning | true | Only send while a game is running. |
+| IdentifyMaxIndex / IdentifyStepMs | 60 / 1500 | Range and speed of the identify scan. |
+| Leds | (47 LEDs) | Per-LED configuration, normally edited on the page. |
+
+The SimHub LED effects are stored separately in `PluginsData\Common\AsetekButtonLeds.LedEffects.json`.
+
+## 8. Troubleshooting
+
+The log is in `C:\Program Files (x86)\SimHub\Logs\AsetekButtonLeds.log`. Check it first.
+
+| Problem | What to check |
+|---|---|
+| Nothing lights up | `Enabled` true, `DryRun` false, the correct ids; at least one LED with **Plugin controls this LED** ticked; **Only while a game runs** with no game running. Try the ShowBands action. |
+| LEDs flicker between my colour and RaceHub's | Install the RaceHub patch. After a RaceHub update, run the patcher again. |
+| A fuel/OK LED is red at the start of a session | Tick **Ignore while the value is 0** on that rule. |
+| The Button LEDs tabs are missing on the device page | Use **Additional plugins → Asetek LEDs**; the log says why the tabs couldn't be added. |
+| The device page is empty | Update to the latest version (fixed) and send the log if it happens again. |
+| After a SimHub update the plugin is gone | Build again: the build copies the DLL into the (new) SimHub folder. Your settings stay. |
+| Undo everything | Untick **Plugin sends to the wheel**, run `RaceHubLedPatcher.exe --restore`, delete `AsetekButtonLeds.dll` from the SimHub folder. |

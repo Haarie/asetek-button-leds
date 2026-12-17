@@ -14,7 +14,11 @@ rest of the wheel's LEDs directly over USB.
 | `src/` | The SimHub plugin (C#, .NET Framework 4.8) |
 | `racehub-patch/` | Optional patch so RaceHub stops painting over the LEDs the plugin controls (removes flicker) |
 | `tools/Find-AsetekHid.ps1` | Lists the USB/HID ids of connected Asetek devices |
+| `docs/USER-GUIDE.md` | Install, first run, the settings page, rules, actions, troubleshooting |
+| `docs/HOW-IT-WORKS.md` | Architecture, USB protocol, LED numbering, SimHub integration, RaceHub patch |
 | `docs/CAPTURE-GUIDE.md` | How to verify the USB protocol with Wireshark/USBPcap |
+
+**Start here: [User guide](docs/USER-GUIDE.md)** · [How it works](docs/HOW-IT-WORKS.md)
 
 ## Features
 
