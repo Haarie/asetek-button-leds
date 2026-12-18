@@ -107,12 +107,19 @@ shows its base colour.
 | Field | Meaning |
 |---|---|
 | Name | Your label, only for you. |
-| SimHub property | Any SimHub property. Pick one from the list or type the name. The live value is shown underneath. |
+| SimHub property | Any SimHub property, including the game's raw data. Type to search (see below). The live value is shown underneath. |
 | Condition | Is true, Is false, >, ≥, <, ≤, =, ≠. The last six compare against the value you enter. |
 | Colour | Colour while the rule matches. |
 | Blink | 0 = steady. Otherwise on/off time in milliseconds (250 = fast, 500 = slow). |
 | Ignore while the value is 0 | Skips the rule while the property is 0 or missing. Useful for values that only become valid after a lap, such as fuel laps. |
 | Rule active | Switch a rule off without deleting it. |
+
+**Searching for a property:** click the field and type. A list shows every SimHub property that
+contains all the words you typed, for example `tyre temp` or `abs`. The word `raw` stands for the game's
+raw data (`DataCorePlugin.GameRawData.…`), so `raw brake bias` finds the game's own brake-bias value.
+Use ↓ and Enter, or click, to choose. With an empty field the list shows the most common properties.
+Raw game data only appears while a game is running (the line under the field shows how many raw data
+properties SimHub has right now); what is available differs per game.
 
 **Add / Remove / Up / Down** manage the list. **Copy rules to selection** copies the rules of the LED
 you are editing to every selected LED (handy for the four LEDs of a ring).

@@ -27,7 +27,8 @@ rest of the wheel's LEDs directly over USB.
   device (also available as the *Asetek LEDs* page under Additional plugins).
 - A drawing of the wheel with every LED in its live colour. Click an LED (Ctrl+click for several) and set:
   - whether the plugin controls it (RaceHub's skip list is updated automatically),
-  - its colour source: **own rules** (base colour + rules on any SimHub property: condition, colour, blink)
+  - its colour source: **own rules** (base colour + rules on any SimHub property, raw game data included:
+    condition, colour, blink)
     or **SimHub LED effects** (SimHub's own LED effects editor: RPM, flags, formulas, profiles).
 - **Flag override**: while a flag is out, all LEDs the plugin controls blink in the flag colour
   (black, orange, blue, yellow, white, chequered, green; colours, blink speed and on/off per flag).

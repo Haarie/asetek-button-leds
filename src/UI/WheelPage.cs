@@ -41,7 +41,13 @@ namespace AsetekButtonLeds.UI
         readonly List<(FlagSetting Flag, TextBlock State)> _flagRows = new List<(FlagSetting, TextBlock)>();
         ListBox _rulesList;
         TextBox _ruleName, _ruleValue, _ruleColor, _ruleBlink;
-        ComboBox _ruleProperty, _ruleComparison;
+        ComboBox _ruleComparison;
+        TextBox _ruleProperty;
+        Popup _propPopup;
+        ListBox _propList;
+        TextBlock _propHint;
+        List<string> _allProps;
+        DateTime _propsLoadedAt = DateTime.MinValue;
         CheckBox _ruleEnabled, _ruleIgnoreZero;
         Border _ruleSwatch;
         Slider _brightness;
@@ -359,10 +365,8 @@ namespace AsetekButtonLeds.UI
             _ruleName = Input(t => EditRule(r => r.Name = t));
             _ruleEditor.Children.Add(_ruleName);
 
-            _ruleEditor.Children.Add(Caption("SimHub property (pick or type any property name)"));
-            _ruleProperty = new ComboBox { IsEditable = true, ItemsSource = CommonProperties };
-            _ruleProperty.AddHandler(TextBoxBase.TextChangedEvent, new TextChangedEventHandler((s, e) => EditRule(r => r.Property = _ruleProperty.Text.Trim())));
-            _ruleEditor.Children.Add(_ruleProperty);
+            _ruleEditor.Children.Add(Caption("SimHub property (type to search, raw game data included)"));
+            _ruleEditor.Children.Add(BuildPropertyPicker());
             _liveValue = new TextBlock { Foreground = TextDim, Margin = new Thickness(0, 2, 0, 4) };
             _ruleEditor.Children.Add(_liveValue);
 
@@ -394,6 +398,110 @@ namespace AsetekButtonLeds.UI
             _rulesSection.Children.Add(_ruleEditor);
             _ledPanel.Children.Add(_rulesSection);
             return _editorPanel;
+        }
+
+        // ---------------------------------------------------------------- property picker
+
+        // A text box with a search list: every SimHub property, including the game's raw data
+        // (DataCorePlugin.GameRawData.*, which SimHub registers while a game runs).
+        UIElement BuildPropertyPicker()
+        {
+            var panel = new StackPanel();
+            _ruleProperty = new TextBox();
+            _propList = new ListBox { MaxHeight = 280, Background = Body, Foreground = TextLight, BorderBrush = Rim, FontSize = 12 };
+            VirtualizingPanel.SetIsVirtualizing(_propList, true);
+            _propPopup = new Popup { PlacementTarget = _ruleProperty, Placement = PlacementMode.Bottom, StaysOpen = false, Child = _propList };
+            _propHint = new TextBlock { Foreground = TextDim, FontSize = 11, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 2, 0, 0) };
+
+            _ruleProperty.TextChanged += (s, e) =>
+            {
+                EditRule(r => r.Property = _ruleProperty.Text.Trim());
+                if (!_loading && _ruleProperty.IsKeyboardFocused) ShowPropertyMatches();
+            };
+            _ruleProperty.GotKeyboardFocus += (s, e) => { if (!_loading) ShowPropertyMatches(); };
+            _ruleProperty.PreviewKeyDown += (s, e) =>
+            {
+                if (e.Key == Key.Down && _propPopup.IsOpen && _propList.Items.Count > 0)
+                {
+                    _propList.SelectedIndex = 0;
+                    (_propList.ItemContainerGenerator.ContainerFromIndex(0) as ListBoxItem)?.Focus();
+                    e.Handled = true;
+                }
+                else if (e.Key == Key.Escape) _propPopup.IsOpen = false;
+            };
+            _propList.PreviewMouseLeftButtonUp += (s, e) => PickProperty();
+            _propList.PreviewKeyDown += (s, e) =>
+            {
+                if (e.Key == Key.Enter) { PickProperty(); e.Handled = true; }
+                else if (e.Key == Key.Escape) { _propPopup.IsOpen = false; _ruleProperty.Focus(); e.Handled = true; }
+            };
+
+            panel.Children.Add(_ruleProperty);
+            panel.Children.Add(_propHint);
+            panel.Children.Add(_propPopup);
+            return panel;
+        }
+
+        void PickProperty()
+        {
+            if (!(_propList.SelectedItem is string name) || name.StartsWith("…")) return;
+            _propPopup.IsOpen = false;
+            _ruleProperty.Text = name;
+            _ruleProperty.Focus();
+            _ruleProperty.CaretIndex = name.Length;
+            _propPopup.IsOpen = false;
+        }
+
+        /// <summary>All SimHub property names (refreshed every few seconds: raw game data appears once a game runs).</summary>
+        List<string> AllProperties()
+        {
+            if (_allProps != null && (DateTime.Now - _propsLoadedAt).TotalSeconds < 5) return _allProps;
+            var names = new HashSet<string>(CommonProperties, StringComparer.OrdinalIgnoreCase);
+            try
+            {
+                var live = _plugin.PluginManager?.GetAllPropertiesNames();
+                // SimHub also registers short aliases (e.g. "GameRawData.X" next to "DataCorePlugin.GameRawData.X",
+                // or "SpeedKmh"); list only the full names.
+                if (live != null)
+                    foreach (var n in live)
+                        if (!string.IsNullOrEmpty(n) && n.Contains('.') && !n.StartsWith("GameRawData.") && !n.StartsWith("GameData."))
+                            names.Add(n);
+            }
+            catch (Exception ex) { _plugin.Log("Reading SimHub's property list failed: " + ex.Message); }
+            _allProps = names.OrderBy(n => n, StringComparer.OrdinalIgnoreCase).ToList();
+            _propsLoadedAt = DateTime.Now;
+            return _allProps;
+        }
+
+        void ShowPropertyMatches()
+        {
+            var all = AllProperties();
+            int raw = all.Count(n => n.StartsWith("DataCorePlugin.GameRawData.", StringComparison.OrdinalIgnoreCase));
+            _propHint.Text = $"{all.Count} properties, {raw} of them raw game data"
+                           + (raw == 0 ? " (raw game data appears once a game is running)" : "")
+                           + ". Several words: all must match, e.g. \"raw tyre temp\".";
+
+            string text = _ruleProperty.Text.Trim();
+            List<string> matches;
+            const int max = 300;
+            if (text.Length == 0)
+                matches = CommonProperties.ToList();
+            else
+            {
+                // Short words for the common parts of a name: "raw" -> GameRawData.
+                var words = text.Split(new[] { ' ', '\t' }, StringSplitOptions.RemoveEmptyEntries)
+                                .Select(w => w.Equals("raw", StringComparison.OrdinalIgnoreCase) ? "GameRawData." : w).ToArray();
+                var found = all.Where(n => words.All(w => n.IndexOf(w, StringComparison.OrdinalIgnoreCase) >= 0));
+                // Common properties first, then normal game data, then the rest (raw data, other plugins).
+                var ordered = found.OrderBy(n => CommonProperties.Contains(n) ? 0 : n.StartsWith("DataCorePlugin.GameData.") ? 1 : n.StartsWith("DataCorePlugin.GameRawData.") ? 2 : 3)
+                                   .ThenBy(n => n, StringComparer.OrdinalIgnoreCase).Take(max + 1).ToList();
+                matches = ordered.Take(max).ToList();
+                if (ordered.Count > max) matches.Add("… more: type more letters to narrow down");
+                if (matches.Count == 1 && matches[0].Equals(text, StringComparison.OrdinalIgnoreCase)) matches.Clear();
+            }
+            _propList.ItemsSource = matches;
+            _propList.Width = Math.Max(_ruleProperty.ActualWidth, 340);
+            _propPopup.IsOpen = matches.Count > 0;
         }
 
         // ---------------------------------------------------------------- wheel settings (nothing selected)
@@ -723,15 +831,6 @@ namespace AsetekButtonLeds.UI
 
         void ShowRule()
         {
-            if (_globalPanel.Visibility == Visibility.Visible)
-            {
-                string active = _plugin.ActiveFlag;
-                _flagState.Text = !_plugin.Settings.FlagOverride ? "Flag override is off."
-                                : active != null ? "Flag out now: " + active : "No flag out.";
-                foreach (var (flag, state) in _flagRows)
-                    state.Foreground = flag.Name == active ? Hex(NormalizeHex(flag.Color) ?? "#FFFFFF") : LedOffStroke;
-            }
-
             var r = CurrentRule;
             _ruleEditor.Visibility = r == null ? Visibility.Collapsed : Visibility.Visible;
             if (r == null) return;
@@ -764,15 +863,6 @@ namespace AsetekButtonLeds.UI
         void EditRule(Action<LedRule> change)
         {
             if (_loading) return;
-            if (_globalPanel.Visibility == Visibility.Visible)
-            {
-                string active = _plugin.ActiveFlag;
-                _flagState.Text = !_plugin.Settings.FlagOverride ? "Flag override is off."
-                                : active != null ? "Flag out now: " + active : "No flag out.";
-                foreach (var (flag, state) in _flagRows)
-                    state.Foreground = flag.Name == active ? Hex(NormalizeHex(flag.Color) ?? "#FFFFFF") : LedOffStroke;
-            }
-
             var r = CurrentRule;
             if (r == null) return;
             lock (_plugin.SettingsLock) change(r);
