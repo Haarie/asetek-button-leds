@@ -55,7 +55,7 @@ RaceHub keeps repainting every LED on the wheel. Without the patch the plugin wi
 colours very often, but you will still see a little flicker. The patch makes RaceHub skip the LEDs the
 plugin controls.
 
-The easy way: on the plugin page, with no LED selected, click **Patch RaceHub** (see
+The easy way: on the plugin page, tab **System**, click **Patch RaceHub** (see
 [RaceHub patch buttons](#racehub-patch-buttons)). Doing it by hand is described in
 [racehub-patch/README.md](../racehub-patch/README.md).
 
@@ -71,6 +71,9 @@ You get the same page in two places:
 
 ### The Button LEDs tab
 
+The page has three parts: a bar at the top (switches, status and profile), the wheel on the left and four
+tabs on the right: **LED**, **Flags**, **Idle** and **System**.
+
 At the top:
 
 | Control | What it does |
@@ -78,14 +81,14 @@ At the top:
 | Plugin sends to the wheel | Master switch. Off = the plugin sends nothing and RaceHub keeps every LED. |
 | Only while a game runs | On = the plugin only sends while SimHub sees a running game. |
 | Brightness (own rules) | Scales every colour that comes from your own rules and the flag colours (0-255). |
-| Status line | Sending or not, whether a game is running, and the wheel connection (e.g. `Connected (64 B out)`, `Wheel HID interface not found`). |
+| Status (right) | A dot (green = sending, orange = waiting for a game, red = wheel not connected, grey = switched off), then sending or not, the game / idle state and the wheel connection (e.g. `Connected (64 B out)`, `Wheel HID interface not found`). |
 
 Below that is a drawing of the wheel. LEDs the plugin controls glow in their live colour; LEDs RaceHub
 still controls only show a faint outline.
 
-- **Click** an LED to edit it. **Ctrl+click** to select several and edit them together.
-- **Deselect all** clears the selection and brings back the **wheel settings** (flags and RaceHub patch),
-  which the right-hand panel shows whenever no LED is selected.
+- **Click** an LED to edit it in the **LED** tab (it opens by itself). **Ctrl+click** to select several and
+  edit them together.
+- **Deselect all** clears the selection.
 
 Changes save automatically after a short pause.
 
@@ -160,7 +163,7 @@ in use; the line next to the buttons says so.
 
 ### Flags
 
-With no LED selected, the right-hand panel shows the flag settings of the profile you are editing. While a flag is out, **every LED the
+Tab **Flags** shows the flag settings of the profile you are editing. While a flag is out, **every LED the
 plugin controls** shows the flag colour instead of its own colour; LEDs RaceHub controls are not changed.
 When the flag is gone, the LEDs go back to their own rules or effects.
 
@@ -186,7 +189,7 @@ flags can be changed in the settings file (`Flags` list).
 
 ### Idle (no game running)
 
-Also in the wheel settings. While no game runs, the LEDs the plugin controls (in the profile of the game
+Tab **Idle**. While no game runs, the LEDs the plugin controls (in the profile of the game
 selected in SimHub) can show an animation instead of going dark:
 
 | Mode | Look | Settings |
@@ -207,7 +210,7 @@ As soon as a game runs, the LEDs go back to their rules (and flags).
 
 ### RaceHub patch buttons
 
-Also in the wheel settings (no LED selected):
+Tab **System**:
 
 - **Patch RaceHub** applies the patch. Use it once after installing, and again after every RaceHub update.
 - **Restore original** puts RaceHub's original file back.
@@ -225,7 +228,7 @@ The buttons use the patcher that the plugin build copies to `SimHub\AsetekButton
 
 ### Updating
 
-Also in the wheel settings (no LED selected), under **Plugin version**:
+Tab **System**, under **Plugin version**:
 
 - The version you are running: the git commit and its date (`+ local changes` when you built with
   uncommitted changes), and the result of the last update.

@@ -32,7 +32,11 @@ namespace AsetekButtonLeds.UI
         RadioButton _srcRules, _srcSimHub;
         TextBox _defaultColorBox;
         Border _defaultSwatch;
-        StackPanel _rulesSection, _ruleEditor, _editorPanel, _ledPanel, _globalPanel;
+        StackPanel _rulesSection, _ruleEditor, _editorPanel, _ledPanel, _flagsPanel, _idlePanel, _systemPanel;
+        TabControl _sideTabs;
+        TabItem _ledTab, _flagsTab, _idleTab, _systemTab;
+        System.Windows.Shapes.Ellipse _statusDot;
+        TextBlock _flagsProfileText;
         TextBlock _deselect, _flagState, _patchStatus, _profileInfo;
         GameProfile _editProfile;            // profile being edited (null = default)
         ComboBox _profileBox, _idleMode;
@@ -107,24 +111,36 @@ namespace AsetekButtonLeds.UI
             _saveTimer.Tick += (s, e) => { _saveTimer.Stop(); _plugin.SaveSettings(); };
 
             _editProfile = plugin.ActiveProfile;
+            // Layout: a card on top (switches, status, profile), the wheel on the left, tabs on the right.
             var root = new DockPanel { LastChildFill = true };
-            var header = BuildHeader();
-            DockPanel.SetDock(header, Dock.Top);
-            root.Children.Add(header);
-            var profileBar = BuildProfileBar();
-            DockPanel.SetDock(profileBar, Dock.Top);
-            root.Children.Add(profileBar);
+            var top = new StackPanel();
+            top.Children.Add(BuildHeader());
+            top.Children.Add(new Border { Height = 1, Background = Hex("#3A3A3A"), Margin = new Thickness(0, 8, 0, 8) });
+            top.Children.Add(BuildProfileBar());
+            var topCard = Card(top, new Thickness(10, 8, 10, 6));
+            DockPanel.SetDock(topCard, Dock.Top);
+            root.Children.Add(topCard);
 
-            var editorScroll = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Width = 400, Content = BuildEditor() };
-            DockPanel.SetDock(editorScroll, Dock.Right);
-            root.Children.Add(editorScroll);
+            var side = BuildSideTabs();
+            DockPanel.SetDock(side, Dock.Right);
+            root.Children.Add(side);
 
-            root.Children.Add(new Viewbox { Stretch = Stretch.Uniform, Margin = new Thickness(10), Child = BuildWheel() });
+            var wheelArea = new DockPanel { Margin = new Thickness(10, 0, 6, 10) };
+            var legend = new TextBlock
+            {
+                Text = "Glowing: the plugin controls the LED (live colour)  ·  faint: RaceHub controls it  ·  click an LED to edit it, Ctrl+click for several",
+                Foreground = TextDim, FontSize = 11, TextAlignment = TextAlignment.Center, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 0)
+            };
+            DockPanel.SetDock(legend, Dock.Bottom);
+            wheelArea.Children.Add(legend);
+            wheelArea.Children.Add(new Viewbox { Stretch = Stretch.Uniform, Child = BuildWheel() });
+            root.Children.Add(wheelArea);
             Content = root;
 
             Loaded += (s, e) => _timer.Start();
             Unloaded += (s, e) => { _timer.Stop(); if (_saveTimer.IsEnabled) { _saveTimer.Stop(); _plugin.SaveSettings(); } };
 
+            UpdateProfileControls();
             ShowSelection();
         }
 
@@ -132,7 +148,7 @@ namespace AsetekButtonLeds.UI
 
         UIElement BuildHeader()
         {
-            var bar = new WrapPanel { Margin = new Thickness(10, 8, 10, 4) };
+            var bar = new WrapPanel();
             _pluginEnabledBox = new CheckBox { Content = "Plugin sends to the wheel", Foreground = TextLight, IsChecked = _plugin.Settings.Enabled, Margin = new Thickness(0, 0, 20, 0), VerticalAlignment = VerticalAlignment.Center };
             _pluginEnabledBox.Click += (s, e) => { _plugin.Settings.Enabled = _pluginEnabledBox.IsChecked == true; ScheduleSave(); };
             _onlyInGameBox = new CheckBox { Content = "Only while a game runs", Foreground = TextLight, IsChecked = _plugin.Settings.OnlyWhenGameRunning, Margin = new Thickness(0, 0, 20, 0), VerticalAlignment = VerticalAlignment.Center };
@@ -142,20 +158,28 @@ namespace AsetekButtonLeds.UI
             _brightness = new Slider { Minimum = 10, Maximum = 255, Width = 140, Value = _plugin.Settings.Brightness, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 20, 0) };
             _brightness.ValueChanged += (s, e) => { _plugin.Settings.Brightness = (int)_brightness.Value; ScheduleSave(); };
 
-            _status = new TextBlock { Foreground = TextDim, VerticalAlignment = VerticalAlignment.Center };
+            _status = new TextBlock { Foreground = TextLight, VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap };
+            _statusDot = new System.Windows.Shapes.Ellipse { Width = 10, Height = 10, Fill = LedOffStroke, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 6, 0) };
             bar.Children.Add(_pluginEnabledBox);
             bar.Children.Add(_onlyInGameBox);
             bar.Children.Add(bLabel);
             bar.Children.Add(_brightness);
-            bar.Children.Add(_status);
-            return bar;
+
+            var status = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 2, 0, 2) };
+            status.Children.Add(_statusDot);
+            status.Children.Add(_status);
+            var row = new DockPanel();
+            DockPanel.SetDock(status, Dock.Right);
+            row.Children.Add(status);
+            row.Children.Add(bar);
+            return row;
         }
 
         // ---------------------------------------------------------------- game profiles
 
         UIElement BuildProfileBar()
         {
-            var bar = new WrapPanel { Margin = new Thickness(10, 2, 10, 4) };
+            var bar = new WrapPanel();
             bar.Children.Add(new TextBlock { Text = "Profile", Foreground = TextLight, FontWeight = FontWeights.Bold, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 6, 0) });
             _profileBox = new ComboBox { Width = 240, Margin = new Thickness(0, 0, 8, 0), VerticalAlignment = VerticalAlignment.Center };
             _profileBox.SelectionChanged += (s, e) =>
@@ -220,6 +244,7 @@ namespace AsetekButtonLeds.UI
                 : "Copies the profile shown now (" + AsetekButtonLedsPlugin.ProfileName(_editProfile) + ") as a starting point.";
             _deleteProfileButton.IsEnabled = _editProfile != null;
 
+            if (_flagsProfileText != null) _flagsProfileText.Text = "Profile: " + AsetekButtonLedsPlugin.ProfileName(_editProfile);
             var active = _plugin.ActiveProfile;
             _profileInfo.Text = "SimHub game: " + (string.IsNullOrEmpty(game) ? "none" : game) + " → in use: " + AsetekButtonLedsPlugin.ProfileName(active)
                 + (active != _editProfile ? ". The wheel shows the live colours of the profile in use." : "");
@@ -424,20 +449,43 @@ namespace AsetekButtonLeds.UI
 
         // ---------------------------------------------------------------- editor panel
 
-        UIElement BuildEditor()
+        /// <summary>Right-hand side: LED editor, flags, idle and system settings as tabs.</summary>
+        UIElement BuildSideTabs()
         {
-            _editorPanel = new StackPanel { Margin = new Thickness(10) };
+            BuildEditor();
+            BuildSidePanels();
+            _sideTabs = new TabControl { Width = 450, Margin = new Thickness(0, 0, 10, 10), Background = Brushes.Transparent, BorderThickness = new Thickness(0) };
+            TabItem Tab(string header, UIElement content) => new TabItem
+            {
+                Header = header,
+                Content = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, Content = Card(content, new Thickness(0, 6, 4, 4)) }
+            };
+            _ledTab = Tab("LED", _editorPanel);
+            _flagsTab = Tab("Flags", _flagsPanel);
+            _idleTab = Tab("Idle", _idlePanel);
+            _systemTab = Tab("System", _systemPanel);
+            foreach (var t in new[] { _ledTab, _flagsTab, _idleTab, _systemTab }) _sideTabs.Items.Add(t);
+            _sideTabs.SelectedItem = _ledTab;
+            return _sideTabs;
+        }
+
+        static Border Card(UIElement child, Thickness margin) => new Border
+        {
+            Background = Hex("#262626"), BorderBrush = Hex("#353535"), BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(6), Padding = new Thickness(14, 10, 14, 12), Margin = margin, Child = child
+        };
+
+        void BuildEditor()
+        {
+            _editorPanel = new StackPanel();
             _title = new TextBlock { FontSize = 18, FontWeight = FontWeights.Bold, Foreground = TextLight, TextWrapping = TextWrapping.Wrap };
             _hint = new TextBlock { Foreground = TextDim, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 10) };
             _editorPanel.Children.Add(_title);
             _editorPanel.Children.Add(new Border { Height = 1, Background = Hex("#555555"), Margin = new Thickness(0, 6, 0, 0) });
             _editorPanel.Children.Add(_hint);
-            _deselect = new TextBlock { Text = "Deselect all (back to wheel settings)", Foreground = TextDim, TextDecorations = TextDecorations.Underline, Cursor = Cursors.Hand, Margin = new Thickness(0, 0, 0, 8) };
+            _deselect = new TextBlock { Text = "Deselect all", Foreground = TextDim, TextDecorations = TextDecorations.Underline, Cursor = Cursors.Hand, Margin = new Thickness(0, 0, 0, 8) };
             _deselect.MouseLeftButtonDown += (s2, e2) => { _selected.Clear(); ShowSelection(); Refresh(); };
             _editorPanel.Children.Add(_deselect);
-
-            _globalPanel = BuildGlobalPanel();
-            _editorPanel.Children.Add(_globalPanel);
 
             _ledPanel = new StackPanel();
             _editorPanel.Children.Add(_ledPanel);
@@ -508,7 +556,6 @@ namespace AsetekButtonLeds.UI
 
             _rulesSection.Children.Add(_ruleEditor);
             _ledPanel.Children.Add(_rulesSection);
-            return _editorPanel;
         }
 
         // ---------------------------------------------------------------- property picker
@@ -617,12 +664,14 @@ namespace AsetekButtonLeds.UI
 
         // ---------------------------------------------------------------- wheel settings (nothing selected)
 
-        StackPanel BuildGlobalPanel()
+        void BuildSidePanels()
         {
-            var panel = new StackPanel();
+            var panel = _flagsPanel = new StackPanel();
             var settings = _plugin.Settings;
 
-            panel.Children.Add(Heading("Flags (per profile)"));
+            panel.Children.Add(Heading("Flags", top: 0));
+            _flagsProfileText = new TextBlock { Foreground = TextDim, Margin = new Thickness(0, 0, 0, 6) };
+            panel.Children.Add(_flagsProfileText);
             _flagOverrideBox = new CheckBox { Content = "Flags override all LEDs the plugin controls", Foreground = TextLight, IsChecked = settings.FlagOverride, Margin = new Thickness(0, 2, 0, 4) };
             _flagOverrideBox.Click += (s, e) => { settings.FlagOverride = _flagOverrideBox.IsChecked == true; ScheduleSave(); };
             panel.Children.Add(_flagOverrideBox);
@@ -634,7 +683,8 @@ namespace AsetekButtonLeds.UI
             panel.Children.Add(_flagGridHost);
             RebuildFlagGrid();
 
-            panel.Children.Add(Heading("Idle (no game running)"));
+            panel = _idlePanel = new StackPanel();
+            panel.Children.Add(Heading("Idle animation", top: 0));
             panel.Children.Add(new TextBlock { Text = "What the LEDs the plugin controls show while no game runs (the profile of the game selected in SimHub).", Foreground = TextDim, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 2, 0, 4) });
             _idleMode = new ComboBox { Width = 180, HorizontalAlignment = HorizontalAlignment.Left };
             foreach (var (mode, label) in new[] { (IdleMode.Off, "Off"), (IdleMode.Static, "Static colour"), (IdleMode.Breathing, "Breathing"), (IdleMode.Rainbow, "Rainbow wave"), (IdleMode.Scanner, "Scanner") })
@@ -692,7 +742,8 @@ namespace AsetekButtonLeds.UI
             panel.Children.Add(idleBrightness);
             UpdateIdleControls();
 
-            panel.Children.Add(Heading("RaceHub patch"));
+            panel = _systemPanel = new StackPanel();
+            panel.Children.Add(Heading("RaceHub patch", top: 0));
             panel.Children.Add(new TextBlock
             {
                 Text = "Makes RaceHub leave the LEDs the plugin controls alone (no flicker). Apply it again after every RaceHub update. "
@@ -708,6 +759,7 @@ namespace AsetekButtonLeds.UI
             _patchStatus = new TextBlock { Foreground = TextLight, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 0) };
             panel.Children.Add(_patchStatus);
 
+            panel.Children.Add(new Border { Height = 1, Background = Hex("#3A3A3A"), Margin = new Thickness(0, 14, 0, 0) });
             panel.Children.Add(Heading("Plugin version"));
             panel.Children.Add(new TextBlock { Text = "Version " + PluginUpdater.VersionText, Foreground = TextLight, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 2, 0, 2) });
             string last = PluginUpdater.LastUpdateResult();
@@ -727,7 +779,6 @@ namespace AsetekButtonLeds.UI
             _updateStatus = new TextBlock { Foreground = TextLight, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 0) };
             panel.Children.Add(_updateStatus);
             if (_lastCheck != null) ShowCheck(_lastCheck); else Loaded += (s, e) => { if (_lastCheck == null) CheckForUpdates(); };
-            return panel;
         }
 
         async void CheckForUpdates()
@@ -856,7 +907,7 @@ namespace AsetekButtonLeds.UI
             _idleSpeedPanel.Visibility = mode == IdleMode.Breathing || mode == IdleMode.Rainbow || mode == IdleMode.Scanner ? Visibility.Visible : Visibility.Collapsed;
         }
 
-        TextBlock Heading(string text) => new TextBlock { Text = text, FontSize = 15, FontWeight = FontWeights.Bold, Foreground = TextLight, Margin = new Thickness(0, 10, 0, 2) };
+        TextBlock Heading(string text, double top = 12) => new TextBlock { Text = text, FontSize = 15, FontWeight = FontWeights.Bold, Foreground = TextLight, Margin = new Thickness(0, top, 0, 4) };
 
         /// <summary>Small colour palette below a swatch.</summary>
         void ShowPalette(FrameworkElement target, Action<string> pick)
@@ -951,6 +1002,7 @@ namespace AsetekButtonLeds.UI
         {
             if (!add) _selected.Clear();
             if (add && _selected.Contains(index)) _selected.Remove(index); else if (!_selected.Contains(index)) _selected.Add(index);
+            if (_sideTabs != null) _sideTabs.SelectedItem = _ledTab;
             ShowSelection();
             Refresh();
         }
@@ -973,11 +1025,10 @@ namespace AsetekButtonLeds.UI
                 bool any = first != null;
                 _ledPanel.Visibility = any ? Visibility.Visible : Visibility.Collapsed;
                 _deselect.Visibility = any ? Visibility.Visible : Visibility.Collapsed;
-                _globalPanel.Visibility = any ? Visibility.Collapsed : Visibility.Visible;
 
                 if (!any)
                 {
-                    _title.Text = "Wheel settings";
+                    _title.Text = "No LED selected";
                     _hint.Text = "Click an LED on the wheel to edit it (Ctrl+click for several). LEDs the plugin controls glow in their live colour; LEDs RaceHub controls only show a faint hint.";
                     _rulesList.ItemsSource = null;
                     _ruleEditor.Visibility = Visibility.Collapsed;
@@ -1189,12 +1240,14 @@ namespace AsetekButtonLeds.UI
             }
 
             var s = _plugin.Settings;
+            bool connected = _plugin.ConnectionStatus.StartsWith("Connected");
+            _statusDot.Fill = !s.Enabled ? LedOffStroke : !connected ? Hex("#E05A4A") : _plugin.GameRunning || _plugin.Idle ? Hex("#5CC85C") : Hex("#E8B04B");
             _status.Text = $"{(s.Enabled ? "Sending" : "Not sending")} · {(_plugin.GameRunning ? "game running" : _plugin.Idle ? "no game: idle animation" : "no game")} · wheel: {_plugin.ConnectionStatus}" +
                            (_plugin.Engine == null ? " · SimHub LED effects unavailable" : "");
 
             if (_plugin.CurrentGame != _shownGame) FillProfileBox();
 
-            if (_globalPanel.Visibility == Visibility.Visible)
+            if (_sideTabs.SelectedItem == _flagsTab)
             {
                 string active = _plugin.ActiveFlag;
                 _flagState.Text = !_plugin.Settings.FlagOverride ? "Flag override is off."

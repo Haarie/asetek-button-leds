@@ -14,7 +14,7 @@ doesn't look as expected.
 
 ## Easiest: from SimHub
 
-The plugin page has **Patch RaceHub** and **Restore original** buttons (with no LED selected). They do
+The plugin page has **Patch RaceHub** and **Restore original** buttons (tab **System**). They do
 the steps below for you. The rest of this page is for doing it by hand.
 
 ## Build

@@ -254,8 +254,10 @@ namespace AsetekButtonLeds
             var note = new TextBlock
             {
                 TextWrapping = TextWrapping.Wrap,
-                Margin = new Thickness(10, 8, 10, 4),
-                Text = "The same settings are also in Devices > Asetek RaceHub LEDs and display, tabs 'Button LEDs' and 'Button LED effects'."
+                Margin = new Thickness(10, 4, 10, 2),
+                FontSize = 11,
+                Foreground = Brushes.Gray,
+                Text = "Also available in Devices > Asetek RaceHub LEDs and display (tabs 'Button LEDs' and 'Button LED effects')."
             };
             DockPanel.SetDock(note, Dock.Top);
             outer.Children.Add(note);
