@@ -98,6 +98,12 @@ namespace AsetekButtonLeds.UI
             _plugin = plugin;
             Background = Vertical("#222222", "#121212");
 
+            // Timers first: building the page fills in fields, and their change handlers schedule a save.
+            _timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(100) };
+            _timer.Tick += (s, e) => Refresh();
+            _saveTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(600) };
+            _saveTimer.Tick += (s, e) => { _saveTimer.Stop(); _plugin.SaveSettings(); };
+
             _editProfile = plugin.ActiveProfile;
             var root = new DockPanel { LastChildFill = true };
             var header = BuildHeader();
@@ -114,10 +120,6 @@ namespace AsetekButtonLeds.UI
             root.Children.Add(new Viewbox { Stretch = Stretch.Uniform, Margin = new Thickness(10), Child = BuildWheel() });
             Content = root;
 
-            _timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(100) };
-            _timer.Tick += (s, e) => Refresh();
-            _saveTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(600) };
-            _saveTimer.Tick += (s, e) => { _saveTimer.Stop(); _plugin.SaveSettings(); };
             Loaded += (s, e) => _timer.Start();
             Unloaded += (s, e) => { _timer.Stop(); if (_saveTimer.IsEnabled) { _saveTimer.Stop(); _plugin.SaveSettings(); } };
 
@@ -1092,6 +1094,7 @@ namespace AsetekButtonLeds.UI
 
         void ScheduleSave()
         {
+            if (_saveTimer == null) return;
             _saveTimer.Stop();
             _saveTimer.Start();
         }
