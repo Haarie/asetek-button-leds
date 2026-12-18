@@ -24,6 +24,25 @@ namespace AsetekButtonLeds
         SimHub    // SimHub's LED effects (tab "SimHub LED effects")
     }
 
+    [JsonConverter(typeof(StringEnumConverter))]
+    public enum IdleMode
+    {
+        Off,          // plugin LEDs stay dark while no game runs (old behaviour)
+        Static,       // one colour
+        Breathing,    // one colour fading in and out
+        Rainbow,      // colours flowing across the wheel
+        Scanner       // a light sweeping left and right
+    }
+
+    /// <summary>LED setup for one game. The plugin uses it while that game is selected in SimHub.</summary>
+    public class GameProfile
+    {
+        /// <summary>SimHub's game name, e.g. "AssettoCorsa", "AssettoCorsaCompetizione", "IRacing".</summary>
+        public string Game { get; set; } = "";
+        public List<LedConfig> Leds { get; set; }
+        public List<FlagSetting> Flags { get; set; }
+    }
+
     /// <summary>One rule: when the property matches, show this colour. First matching rule wins.</summary>
     public class LedRule
     {
@@ -119,8 +138,18 @@ namespace AsetekButtonLeds
         /// <summary>While a flag is out, all LEDs the plugin controls show the flag colour.</summary>
         public bool FlagOverride { get; set; } = true;
 
+        /// <summary>What the LEDs the plugin controls show while no game runs.</summary>
+        public IdleMode Idle { get; set; } = IdleMode.Off;
+        public string IdleColor { get; set; } = "#00A0FF";
+        public int IdleSpeed { get; set; } = 5;          // 1 (slow) - 10 (fast)
+        public int IdleBrightness { get; set; } = 120;   // 0-255
+
         // Left null on purpose: Json.NET would append saved items to a pre-filled list.
+        /// <summary>Default profile: used for every game without its own profile.</summary>
         public List<FlagSetting> Flags { get; set; }
         public List<LedConfig> Leds { get; set; }
+
+        /// <summary>Profiles for single games (LEDs, rules and flags), picked by SimHub's current game.</summary>
+        public List<GameProfile> GameProfiles { get; set; }
     }
 }

@@ -139,9 +139,28 @@ Other useful properties: `DataCorePlugin.GameData.ABSActive`, `DataCorePlugin.Ga
 `DataCorePlugin.GameData.Flag_Blue`, `DataCorePlugin.GameData.SpeedKmh`,
 `DataCorePlugin.GameData.Gear`, `DataCorePlugin.GameData.Rpms`.
 
+### Game profiles
+
+The bar above the wheel picks the **profile** you are editing:
+
+- **Default (all games)** is used by every game that has no profile of its own. Your first setup is the
+  default profile.
+- **New profile for <game>** gives the game currently selected in SimHub its own profile, as a copy of
+  the profile shown at that moment. Change it to taste; the default stays as it was.
+- The plugin switches automatically: the game selected in SimHub decides which profile is in use
+  (*in use* in the list, and in the line next to the buttons). RaceHub's skip list switches with it.
+- **Delete profile** removes a game's profile; that game then uses the default again.
+
+A profile holds which LEDs the plugin controls, their colour source, base colour and rules, and the flag
+settings. Shared by all profiles: brightness, flag override on/off, the idle mode and the SimHub LED
+effects. To make a profile, select the game in SimHub (or start it), then click **New profile for …**.
+
+When you edit a profile that is not in use, the wheel drawing still shows the live colours of the profile
+in use; the line next to the buttons says so.
+
 ### Flags
 
-With no LED selected, the right-hand panel shows the flag settings. While a flag is out, **every LED the
+With no LED selected, the right-hand panel shows the flag settings of the profile you are editing. While a flag is out, **every LED the
 plugin controls** shows the flag colour instead of its own colour; LEDs RaceHub controls are not changed.
 When the flag is gone, the LEDs go back to their own rules or effects.
 
@@ -164,6 +183,22 @@ When the flag is gone, the LEDs go back to their own rules or effects.
 Green is off by default because some games keep the green flag set during the whole race. Black is shown
 in red, as an LED can't show black. The brightness slider also applies to flag colours. The order of the
 flags can be changed in the settings file (`Flags` list).
+
+### Idle (no game running)
+
+Also in the wheel settings. While no game runs, the LEDs the plugin controls (in the profile of the game
+selected in SimHub) can show an animation instead of going dark:
+
+| Mode | Look | Settings |
+|---|---|---|
+| Off | dark (RaceHub keeps the other LEDs) | |
+| Static colour | one colour | colour |
+| Breathing | one colour fading in and out | colour, speed |
+| Rainbow wave | colours flowing across the wheel from left to right | speed |
+| Scanner | a light sweeping left and right | colour, speed |
+
+**Idle brightness** applies to all modes. The status line says *no game: idle animation* while it runs.
+As soon as a game runs, the LEDs go back to their rules (and flags).
 
 ### RaceHub patch buttons
 
@@ -252,10 +287,12 @@ Properties for dashboards: `AsetekButtonLedsPlugin.Enabled`, `.DryRun`, `.Status
 | RepeatHz | 120 | How often colours are repeated to the wheel (10-500). Lower it once the RaceHub patch is installed. |
 | Brightness | 160 | 0-255, for colours from your own rules and flag colours. |
 | FlagOverride | true | Flags override all LEDs the plugin controls. |
-| Flags | (7 flags) | Per-flag name, SimHub property, colour, blink and on/off, in priority order. |
+| Idle / IdleColor / IdleSpeed / IdleBrightness | Off / #00A0FF / 5 / 120 | Idle animation while no game runs (Off, Static, Breathing, Rainbow, Scanner). |
+| Flags | (7 flags) | Default profile: per-flag name, SimHub property, colour, blink and on/off, in priority order. |
 | OnlyWhenGameRunning | true | Only send while a game is running. |
 | IdentifyMaxIndex / IdentifyStepMs | 60 / 1500 | Range and speed of the identify scan. |
-| Leds | (47 LEDs) | Per-LED configuration, normally edited on the page. |
+| Leds | (47 LEDs) | Default profile: per-LED configuration, normally edited on the page. |
+| GameProfiles | [] | Game profiles: `Game` (SimHub's game name) with its own `Leds` and `Flags`. |
 
 The SimHub LED effects are stored separately in `PluginsData\Common\AsetekButtonLeds.LedEffects.json`.
 

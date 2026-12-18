@@ -39,6 +39,8 @@ namespace AsetekButtonLeds
         DateTime _nextDeviceCheck = DateTime.MinValue;
         bool _deviceIntegrationFailed;
         volatile string _activeFlag;     // name of the flag that currently overrides the LEDs (null = none)
+        volatile string _currentGame = "";   // game selected in SimHub (picks the profile)
+        volatile bool _idle;                 // idle animation running (no game)
 
         public string LeftMenuTitle => "Asetek LEDs";
         public ImageSource PictureIcon => null;
@@ -48,6 +50,55 @@ namespace AsetekButtonLeds
         public string ConnectionStatus => _sender?.Status ?? "";
         public bool GameRunning => _gameRunning;
         public string ActiveFlag => _activeFlag;
+        public string CurrentGame => _currentGame;
+        public bool Idle => _idle;
+
+        // ---------------------------------------------------------------- game profiles
+
+        /// <summary>The profile of a game, or null (= default profile) when it has none.</summary>
+        public GameProfile ProfileFor(string game)
+        {
+            if (string.IsNullOrEmpty(game)) return null;
+            lock (SettingsLock) return Settings.GameProfiles.FirstOrDefault(p => string.Equals(p.Game, game, StringComparison.OrdinalIgnoreCase));
+        }
+
+        /// <summary>Profile in use now (null = default).</summary>
+        public GameProfile ActiveProfile => ProfileFor(_currentGame);
+
+        public List<LedConfig> LedsOf(GameProfile profile) => profile?.Leds ?? Settings.Leds;
+        public List<FlagSetting> FlagsOf(GameProfile profile) => profile?.Flags ?? Settings.Flags;
+        public static string ProfileName(GameProfile profile) => profile == null ? "Default (all games)" : profile.Game;
+
+        /// <summary>New profile for a game, as a copy of another profile (null = default).</summary>
+        public GameProfile CreateProfile(string game, GameProfile copyFrom)
+        {
+            lock (SettingsLock)
+            {
+                var existing = ProfileFor(game);
+                if (existing != null) return existing;
+                var profile = new GameProfile
+                {
+                    Game = game,
+                    Leds = DeepCopy(LedsOf(copyFrom)),
+                    Flags = DeepCopy(FlagsOf(copyFrom)),
+                };
+                Settings.GameProfiles.Add(profile);
+                Log($"Profile created for {game} (copy of {ProfileName(copyFrom)})");
+                SaveSettings();
+                return profile;
+            }
+        }
+
+        public void DeleteProfile(GameProfile profile)
+        {
+            if (profile == null) return;
+            lock (SettingsLock) Settings.GameProfiles.Remove(profile);
+            Log("Profile deleted: " + profile.Game);
+            SaveSettings();
+        }
+
+        static T DeepCopy<T>(T value) =>
+            Newtonsoft.Json.JsonConvert.DeserializeObject<T>(Newtonsoft.Json.JsonConvert.SerializeObject(value));
 
         public void Init(PluginManager pluginManager)
         {
@@ -85,7 +136,7 @@ namespace AsetekButtonLeds
             this.AddAction("ReloadSettings", (a, b) => { LoadSettings(); _lastSent.Clear(); _sender.Disconnect(); });
 
             SyncRaceHubSkipList();
-            Log($"Init. Enabled={Settings.Enabled} DryRun={Settings.DryRun} LEDs={Settings.Leds.Count} " +
+            Log($"Init. Enabled={Settings.Enabled} DryRun={Settings.DryRun} LEDs={Settings.Leds.Count} Profiles={Settings.GameProfiles.Count} Idle={Settings.Idle} " +
                 $"SimHubEffects={(_engine != null ? "available" : "unavailable")}");
         }
 
@@ -93,6 +144,21 @@ namespace AsetekButtonLeds
         {
             var now = DateTime.UtcNow;
             _gameRunning = data.GameRunning;
+
+            // The game selected in SimHub picks the profile; switch the RaceHub skip list along with it.
+            string game = data.GameName ?? "";
+            if (game != _currentGame)
+            {
+                var before = ActiveProfile;
+                _currentGame = game;
+                var after = ActiveProfile;
+                if (before != after)
+                {
+                    Log($"Game {game}: using profile {ProfileName(after)}");
+                    _lastSent.Clear();
+                    SyncRaceHubSkipList();
+                }
+            }
 
             // Add the "Button LEDs" tabs to SimHub's Asetek RaceHub device (again after SimHub reloads it).
             if (!_deviceIntegrationFailed && now >= _nextDeviceCheck)
@@ -117,17 +183,22 @@ namespace AsetekButtonLeds
 
             var frame = new List<KeyValuePair<int, Rgb>>();
             var localNow = DateTime.Now;
+            bool idle = !data.GameRunning && Settings.Idle != IdleMode.Off;
+            _idle = idle;
             lock (SettingsLock)
             {
+                var profile = ActiveProfile;
+
                 // A flag that is out overrides every LED the plugin controls.
-                var flag = Settings.FlagOverride ? RuleEngine.ActiveFlag(Settings.Flags, name => pluginManager.GetPropertyValue(name)) : null;
+                var flag = !idle && Settings.FlagOverride ? RuleEngine.ActiveFlag(FlagsOf(profile), name => pluginManager.GetPropertyValue(name)) : null;
                 _activeFlag = flag?.Name;
                 Rgb flagColor = flag != null ? RuleEngine.FlagColor(flag, localNow).Scale(Settings.Brightness) : Rgb.Off;
 
-                foreach (var led in Settings.Leds)
+                foreach (var led in LedsOf(profile))
                 {
                     if (led.Index < 1 || led.Index > 255) continue;
-                    Rgb color = led.Enabled && flag != null ? flagColor
+                    Rgb color = led.Enabled && idle ? IdleEffects.Color(Settings, led.Index, localNow)
+                        : led.Enabled && flag != null ? flagColor
                         : led.Source == LedSource.SimHub
                         ? FromEffects(effectColors, led.Index)
                         : RuleEngine.Evaluate(led, name => pluginManager.GetPropertyValue(name), localNow).Scale(Settings.Brightness);
@@ -136,7 +207,7 @@ namespace AsetekButtonLeds
                 }
             }
 
-            if (!Settings.Enabled || (Settings.OnlyWhenGameRunning && !data.GameRunning))
+            if (!Settings.Enabled || (!idle && Settings.OnlyWhenGameRunning && !data.GameRunning))
             {
                 _sender.ClearFrame();   // stop sending: RaceHub's colours come back for LEDs it isn't skipping
                 return;
@@ -246,8 +317,9 @@ namespace AsetekButtonLeds
                 var sb = new StringBuilder();
                 sb.AppendLine("# Written by the AsetekButtonLeds SimHub plugin: the LEDs it controls, so RaceHub leaves them alone.");
                 sb.AppendLine("# Change them on the plugin's Wheel page ('Plugin controls this LED'), not here.");
+                sb.AppendLine("# Profile: " + ProfileName(ActiveProfile));
                 lock (SettingsLock)
-                    foreach (var led in Settings.Leds.Where(l => l.Enabled && l.Index >= 1).OrderBy(l => l.Index))
+                    foreach (var led in LedsOf(ActiveProfile).Where(l => l.Enabled && l.Index >= 1).OrderBy(l => l.Index))
                         sb.AppendLine($"{led.Index}  # {led.Label}");
                 string content = sb.ToString();
                 if (content == _lastSkipListContent) return;
@@ -373,6 +445,13 @@ namespace AsetekButtonLeds
                 LedLayout.AddMissing(loaded.Leds);   // older files: make sure all 47 LEDs exist
             if (loaded.Flags == null || loaded.Flags.Count == 0)
                 loaded.Flags = FlagSetting.CreateDefault();
+            if (loaded.GameProfiles == null) loaded.GameProfiles = new List<GameProfile>();
+            loaded.GameProfiles.RemoveAll(p => p == null || string.IsNullOrWhiteSpace(p.Game));
+            foreach (var p in loaded.GameProfiles)
+            {
+                if (p.Leds == null || p.Leds.Count == 0) p.Leds = DeepCopy(loaded.Leds); else LedLayout.AddMissing(p.Leds);
+                if (p.Flags == null || p.Flags.Count == 0) p.Flags = DeepCopy(loaded.Flags);
+            }
             lock (SettingsLock) Settings = loaded;
             this.SaveCommonSettings("Settings", Settings);
         }

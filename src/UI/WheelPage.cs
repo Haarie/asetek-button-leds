@@ -33,7 +33,13 @@ namespace AsetekButtonLeds.UI
         TextBox _defaultColorBox;
         Border _defaultSwatch;
         StackPanel _rulesSection, _ruleEditor, _editorPanel, _ledPanel, _globalPanel;
-        TextBlock _deselect, _flagState, _patchStatus;
+        TextBlock _deselect, _flagState, _patchStatus, _profileInfo;
+        GameProfile _editProfile;            // profile being edited (null = default)
+        ComboBox _profileBox, _idleMode;
+        Button _newProfileButton, _deleteProfileButton;
+        Border _flagGridHost;
+        StackPanel _idleColorPanel, _idleSpeedPanel;
+        string _shownGame;
         CheckBox _flagOverrideBox;
         Button _patchButton, _restoreButton, _checkButton, _updateButton;
         TextBlock _updateStatus;
@@ -92,9 +98,14 @@ namespace AsetekButtonLeds.UI
             _plugin = plugin;
             Background = Vertical("#222222", "#121212");
 
+            _editProfile = plugin.ActiveProfile;
             var root = new DockPanel { LastChildFill = true };
-            root.Children.Add(BuildHeader());
-            DockPanel.SetDock(root.Children[0], Dock.Top);
+            var header = BuildHeader();
+            DockPanel.SetDock(header, Dock.Top);
+            root.Children.Add(header);
+            var profileBar = BuildProfileBar();
+            DockPanel.SetDock(profileBar, Dock.Top);
+            root.Children.Add(profileBar);
 
             var editorScroll = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Width = 400, Content = BuildEditor() };
             DockPanel.SetDock(editorScroll, Dock.Right);
@@ -134,6 +145,102 @@ namespace AsetekButtonLeds.UI
             bar.Children.Add(_brightness);
             bar.Children.Add(_status);
             return bar;
+        }
+
+        // ---------------------------------------------------------------- game profiles
+
+        UIElement BuildProfileBar()
+        {
+            var bar = new WrapPanel { Margin = new Thickness(10, 2, 10, 4) };
+            bar.Children.Add(new TextBlock { Text = "Profile", Foreground = TextLight, FontWeight = FontWeights.Bold, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 6, 0) });
+            _profileBox = new ComboBox { Width = 240, Margin = new Thickness(0, 0, 8, 0), VerticalAlignment = VerticalAlignment.Center };
+            _profileBox.SelectionChanged += (s, e) =>
+            {
+                if (_loading || !(_profileBox.SelectedItem is ComboBoxItem item)) return;
+                SwitchEditProfile(item.Tag as GameProfile);
+            };
+            _newProfileButton = SmallButton("New profile for this game", CreateProfileForCurrentGame);
+            _newProfileButton.VerticalAlignment = VerticalAlignment.Center;
+            _deleteProfileButton = SmallButton("Delete profile", DeleteEditedProfile);
+            _deleteProfileButton.VerticalAlignment = VerticalAlignment.Center;
+            _profileInfo = new TextBlock { Foreground = TextDim, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(4, 0, 0, 0) };
+            bar.Children.Add(_profileBox);
+            bar.Children.Add(_newProfileButton);
+            bar.Children.Add(_deleteProfileButton);
+            bar.Children.Add(_profileInfo);
+            FillProfileBox();
+            return bar;
+        }
+
+        void FillProfileBox()
+        {
+            _loading = true;
+            try
+            {
+                var active = _plugin.ActiveProfile;
+                _profileBox.Items.Clear();
+                var profiles = new List<GameProfile> { null };
+                lock (_plugin.SettingsLock) profiles.AddRange(_plugin.Settings.GameProfiles.OrderBy(p => p.Game, StringComparer.OrdinalIgnoreCase));
+                foreach (var p in profiles)
+                {
+                    var item = new ComboBoxItem { Content = AsetekButtonLedsPlugin.ProfileName(p) + (p == active ? "  (in use)" : ""), Tag = p };
+                    _profileBox.Items.Add(item);
+                    if (p == _editProfile) _profileBox.SelectedItem = item;
+                }
+            }
+            finally { _loading = false; }
+            UpdateProfileControls();
+        }
+
+        void SwitchEditProfile(GameProfile profile)
+        {
+            if (_saveTimer.IsEnabled) { _saveTimer.Stop(); _plugin.SaveSettings(); }
+            _editProfile = profile;
+            _selected.Clear();
+            RebuildFlagGrid();
+            ShowSelection();
+            _drawn.Clear();    // redraw every LED: which ones the plugin controls may differ
+            Refresh();
+            UpdateProfileControls();
+        }
+
+        void UpdateProfileControls()
+        {
+            string game = _plugin.CurrentGame;
+            _shownGame = game;
+            bool hasOwn = _plugin.ProfileFor(game) != null;
+            _newProfileButton.Content = string.IsNullOrEmpty(game) ? "New profile for this game" : "New profile for " + game;
+            _newProfileButton.IsEnabled = !string.IsNullOrEmpty(game) && !hasOwn;
+            _newProfileButton.ToolTip = string.IsNullOrEmpty(game) ? "Select a game in SimHub first."
+                : hasOwn ? game + " already has its own profile."
+                : "Copies the profile shown now (" + AsetekButtonLedsPlugin.ProfileName(_editProfile) + ") as a starting point.";
+            _deleteProfileButton.IsEnabled = _editProfile != null;
+
+            var active = _plugin.ActiveProfile;
+            _profileInfo.Text = "SimHub game: " + (string.IsNullOrEmpty(game) ? "none" : game) + " → in use: " + AsetekButtonLedsPlugin.ProfileName(active)
+                + (active != _editProfile ? ". The wheel shows the live colours of the profile in use." : "");
+        }
+
+        void CreateProfileForCurrentGame()
+        {
+            string game = _plugin.CurrentGame;
+            if (string.IsNullOrEmpty(game)) return;
+            var profile = _plugin.CreateProfile(game, _editProfile);
+            _editProfile = profile;
+            FillProfileBox();
+            SwitchEditProfile(profile);
+        }
+
+        void DeleteEditedProfile()
+        {
+            var profile = _editProfile;
+            if (profile == null) return;
+            if (MessageBox.Show($"Delete the profile for {profile.Game}? That game then uses the default profile again.", "Delete profile",
+                    MessageBoxButton.OKCancel, MessageBoxImage.Warning) != MessageBoxResult.OK) return;
+            _plugin.DeleteProfile(profile);
+            _editProfile = null;
+            FillProfileBox();
+            SwitchEditProfile(null);
         }
 
         // ---------------------------------------------------------------- wheel drawing
@@ -511,7 +618,7 @@ namespace AsetekButtonLeds.UI
             var panel = new StackPanel();
             var settings = _plugin.Settings;
 
-            panel.Children.Add(Heading("Flags"));
+            panel.Children.Add(Heading("Flags (per profile)"));
             _flagOverrideBox = new CheckBox { Content = "Flags override all LEDs the plugin controls", Foreground = TextLight, IsChecked = settings.FlagOverride, Margin = new Thickness(0, 2, 0, 4) };
             _flagOverrideBox.Click += (s, e) => { settings.FlagOverride = _flagOverrideBox.IsChecked == true; ScheduleSave(); };
             panel.Children.Add(_flagOverrideBox);
@@ -519,51 +626,44 @@ namespace AsetekButtonLeds.UI
             _flagState = new TextBlock { Foreground = TextLight, Margin = new Thickness(0, 0, 0, 6) };
             panel.Children.Add(_flagState);
 
-            var grid = new Grid();
-            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(78) });
-            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(48) });
-            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(14) });
-            int row = 0;
-            void Cell(UIElement el, int col) { Grid.SetRow(el, row); Grid.SetColumn(el, col); grid.Children.Add(el); }
-            grid.RowDefinitions.Add(new RowDefinition());
-            Cell(new TextBlock { Text = "Flag", Foreground = TextDim }, 0);
-            Cell(new TextBlock { Text = "Colour", Foreground = TextDim }, 2);
-            Cell(new TextBlock { Text = "Blink", Foreground = TextDim }, 3);
+            _flagGridHost = new Border();
+            panel.Children.Add(_flagGridHost);
+            RebuildFlagGrid();
 
-            foreach (var flag in settings.Flags ?? new List<FlagSetting>())
+            panel.Children.Add(Heading("Idle (no game running)"));
+            panel.Children.Add(new TextBlock { Text = "What the LEDs the plugin controls show while no game runs (the profile of the game selected in SimHub).", Foreground = TextDim, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 2, 0, 4) });
+            _idleMode = new ComboBox { Width = 180, HorizontalAlignment = HorizontalAlignment.Left };
+            foreach (var (mode, label) in new[] { (IdleMode.Off, "Off"), (IdleMode.Static, "Static colour"), (IdleMode.Breathing, "Breathing"), (IdleMode.Rainbow, "Rainbow wave"), (IdleMode.Scanner, "Scanner") })
             {
-                var f = flag;
-                row++;
-                grid.RowDefinitions.Add(new RowDefinition());
-                var on = new CheckBox { Content = f.Name, Foreground = TextLight, IsChecked = f.Enabled, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 3, 4, 3), ToolTip = f.Property };
-                on.Click += (s, e) => { lock (_plugin.SettingsLock) f.Enabled = on.IsChecked == true; ScheduleSave(); };
-                Cell(on, 0);
-
-                var swatch = new Border { Width = 22, Height = 20, BorderBrush = Rim, BorderThickness = new Thickness(1), Margin = new Thickness(0, 0, 4, 0), Background = Hex(NormalizeHex(f.Color) ?? "#000000"), Cursor = Cursors.Hand, ToolTip = "Click to pick a colour" };
-                var color = new TextBox { Text = f.Color, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 4, 0) };
-                color.TextChanged += (s, e) =>
-                {
-                    var hex = NormalizeHex(color.Text);
-                    if (hex == null) return;
-                    swatch.Background = Hex(hex);
-                    lock (_plugin.SettingsLock) f.Color = hex;
-                    ScheduleSave();
-                };
-                swatch.MouseLeftButtonDown += (s, e) => ShowPalette(swatch, hex => color.Text = hex);
-                Cell(swatch, 1);
-                Cell(color, 2);
-
-                var blink = new TextBox { Text = f.BlinkMs.ToString(CultureInfo.InvariantCulture), VerticalAlignment = VerticalAlignment.Center };
-                blink.TextChanged += (s, e) => { if (int.TryParse(blink.Text, out var v) && v >= 0) { lock (_plugin.SettingsLock) f.BlinkMs = v; ScheduleSave(); } };
-                Cell(blink, 3);
-
-                var state = new TextBlock { Text = "●", Foreground = LedOffStroke, VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Right, ToolTip = "Lit while this flag is out" };
-                Cell(state, 4);
-                _flagRows.Add((f, state));
+                var item = new ComboBoxItem { Content = label, Tag = mode };
+                _idleMode.Items.Add(item);
+                if (settings.Idle == mode) _idleMode.SelectedItem = item;
             }
-            panel.Children.Add(grid);
+            _idleMode.SelectionChanged += (s, e) =>
+            {
+                if (_idleMode.SelectedItem is ComboBoxItem item && item.Tag is IdleMode mode) { settings.Idle = mode; ScheduleSave(); }
+                UpdateIdleControls();
+            };
+            panel.Children.Add(_idleMode);
+
+            _idleColorPanel = new StackPanel();
+            _idleColorPanel.Children.Add(Caption("Colour"));
+            _idleColorPanel.Children.Add(ColorRow(out var idleColorBox, out var idleSwatch, hex => { settings.IdleColor = hex; ScheduleSave(); }));
+            idleColorBox.Text = settings.IdleColor;
+            panel.Children.Add(_idleColorPanel);
+
+            _idleSpeedPanel = new StackPanel();
+            _idleSpeedPanel.Children.Add(Caption("Speed"));
+            var speed = new Slider { Minimum = 1, Maximum = 10, IsSnapToTickEnabled = true, TickFrequency = 1, Value = settings.IdleSpeed, Width = 200, HorizontalAlignment = HorizontalAlignment.Left };
+            speed.ValueChanged += (s, e) => { settings.IdleSpeed = (int)speed.Value; ScheduleSave(); };
+            _idleSpeedPanel.Children.Add(speed);
+            panel.Children.Add(_idleSpeedPanel);
+
+            panel.Children.Add(Caption("Idle brightness"));
+            var idleBrightness = new Slider { Minimum = 10, Maximum = 255, Value = settings.IdleBrightness, Width = 200, HorizontalAlignment = HorizontalAlignment.Left };
+            idleBrightness.ValueChanged += (s, e) => { settings.IdleBrightness = (int)idleBrightness.Value; ScheduleSave(); };
+            panel.Children.Add(idleBrightness);
+            UpdateIdleControls();
 
             panel.Children.Add(Heading("RaceHub patch"));
             panel.Children.Add(new TextBlock
@@ -642,6 +742,66 @@ namespace AsetekButtonLeds.UI
             _updateStatus.Text = "Updating… SimHub closes now.";
             // The update window waits for SimHub to exit, because the plugin DLL can't be replaced while it is loaded.
             Application.Current?.Dispatcher.BeginInvoke(new Action(() => Application.Current.Shutdown()));
+        }
+
+        /// <summary>The flag list of the profile being edited.</summary>
+        void RebuildFlagGrid()
+        {
+            if (_flagGridHost == null) return;
+            _flagRows.Clear();
+            var grid = new Grid();
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(78) });
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(48) });
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(14) });
+            int row = 0;
+            void Cell(UIElement el, int col) { Grid.SetRow(el, row); Grid.SetColumn(el, col); grid.Children.Add(el); }
+            grid.RowDefinitions.Add(new RowDefinition());
+            Cell(new TextBlock { Text = "Flag", Foreground = TextDim }, 0);
+            Cell(new TextBlock { Text = "Colour", Foreground = TextDim }, 2);
+            Cell(new TextBlock { Text = "Blink", Foreground = TextDim }, 3);
+
+            foreach (var flag in _plugin.FlagsOf(_editProfile) ?? new List<FlagSetting>())
+            {
+                var f = flag;
+                row++;
+                grid.RowDefinitions.Add(new RowDefinition());
+                var on = new CheckBox { Content = f.Name, Foreground = TextLight, IsChecked = f.Enabled, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 3, 4, 3), ToolTip = f.Property };
+                on.Click += (s, e) => { lock (_plugin.SettingsLock) f.Enabled = on.IsChecked == true; ScheduleSave(); };
+                Cell(on, 0);
+
+                var swatch = new Border { Width = 22, Height = 20, BorderBrush = Rim, BorderThickness = new Thickness(1), Margin = new Thickness(0, 0, 4, 0), Background = Hex(NormalizeHex(f.Color) ?? "#000000"), Cursor = Cursors.Hand, ToolTip = "Click to pick a colour" };
+                var color = new TextBox { Text = f.Color, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 4, 0) };
+                color.TextChanged += (s, e) =>
+                {
+                    var hex = NormalizeHex(color.Text);
+                    if (hex == null) return;
+                    swatch.Background = Hex(hex);
+                    lock (_plugin.SettingsLock) f.Color = hex;
+                    ScheduleSave();
+                };
+                swatch.MouseLeftButtonDown += (s, e) => ShowPalette(swatch, hex => color.Text = hex);
+                Cell(swatch, 1);
+                Cell(color, 2);
+
+                var blink = new TextBox { Text = f.BlinkMs.ToString(CultureInfo.InvariantCulture), VerticalAlignment = VerticalAlignment.Center };
+                blink.TextChanged += (s, e) => { if (int.TryParse(blink.Text, out var v) && v >= 0) { lock (_plugin.SettingsLock) f.BlinkMs = v; ScheduleSave(); } };
+                Cell(blink, 3);
+
+                var state = new TextBlock { Text = "●", Foreground = LedOffStroke, VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Right, ToolTip = "Lit while this flag is out" };
+                Cell(state, 4);
+                _flagRows.Add((f, state));
+            }
+            _flagGridHost.Child = grid;
+        }
+
+        void UpdateIdleControls()
+        {
+            if (_idleColorPanel == null) return;
+            var mode = _plugin.Settings.Idle;
+            _idleColorPanel.Visibility = mode == IdleMode.Static || mode == IdleMode.Breathing || mode == IdleMode.Scanner ? Visibility.Visible : Visibility.Collapsed;
+            _idleSpeedPanel.Visibility = mode == IdleMode.Breathing || mode == IdleMode.Rainbow || mode == IdleMode.Scanner ? Visibility.Visible : Visibility.Collapsed;
         }
 
         TextBlock Heading(string text) => new TextBlock { Text = text, FontSize = 15, FontWeight = FontWeights.Bold, Foreground = TextLight, Margin = new Thickness(0, 10, 0, 2) };
@@ -743,7 +903,7 @@ namespace AsetekButtonLeds.UI
             Refresh();
         }
 
-        LedConfig Led(int index) => _plugin.Settings.Leds.FirstOrDefault(l => l.Index == index);
+        LedConfig Led(int index) => _plugin.LedsOf(_editProfile).FirstOrDefault(l => l.Index == index);
         LedConfig First => _selected.Count > 0 ? Led(_selected[0]) : null;
 
         void ShowSelection()
@@ -976,8 +1136,10 @@ namespace AsetekButtonLeds.UI
             }
 
             var s = _plugin.Settings;
-            _status.Text = $"{(s.Enabled ? "Sending" : "Not sending")} · {(_plugin.GameRunning ? "game running" : "no game")} · wheel: {_plugin.ConnectionStatus}" +
+            _status.Text = $"{(s.Enabled ? "Sending" : "Not sending")} · {(_plugin.GameRunning ? "game running" : _plugin.Idle ? "no game: idle animation" : "no game")} · wheel: {_plugin.ConnectionStatus}" +
                            (_plugin.Engine == null ? " · SimHub LED effects unavailable" : "");
+
+            if (_plugin.CurrentGame != _shownGame) FillProfileBox();
 
             if (_globalPanel.Visibility == Visibility.Visible)
             {

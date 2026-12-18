@@ -24,6 +24,7 @@ you enabled.
 | `src/AsetekButtonLedsPlugin.cs` | SimHub plugin entry point: settings, the per-frame loop, actions, properties, the log, skip-list sync. |
 | `src/Settings.cs` | Settings model (`PluginSettings`, `LedConfig`, `LedRule`), saved as JSON by SimHub. |
 | `src/LedLayout.cs` | Map of the 47 LEDs: firmware number ↔ label ↔ effects-editor position; default example rules. |
+| `src/IdleEffects.cs` | The idle animations (static, breathing, rainbow, scanner). |
 | `src/RuleEngine.cs` | Evaluates an LED's rules against SimHub properties: first match wins, blinking, ignore-zero, brightness. |
 | `src/RaceHubPatch.cs` | Runs the patcher for the Patch / Restore buttons (as administrator) and restarts RaceHub. |
 | `src/PluginUpdater.cs` | Version info, the GitHub check and starting the update for the Update now button. |
@@ -41,7 +42,11 @@ you enabled.
 
 SimHub calls `DataUpdate` about 60 times per second. At most every `MinSendIntervalMs`:
 
-1. Skip if the plugin is disabled, or no game is running while `OnlyWhenGameRunning` is set.
+0. Pick the profile: the `GameProfiles` entry whose `Game` equals SimHub's current game (`GameData.GameName`),
+   otherwise the default (`Leds` / `Flags`). When the profile changes, the RaceHub skip list is rewritten.
+1. No game running and an idle mode set: every LED the plugin controls gets its idle colour
+   (`IdleEffects.cs`, using the LED positions of the wheel drawing for the rainbow and scanner); steps 2-3
+   are skipped. No game, no idle mode and `OnlyWhenGameRunning` set: send nothing.
 2. Check the flags (when `FlagOverride` is on): the first enabled flag in `Flags` whose property is true
    is the active flag. While a flag is out, every LED the plugin controls gets the flag colour (blinking
    on the shared clock, scaled by `Brightness`) and step 3 is skipped for those LEDs.

@@ -72,6 +72,26 @@ namespace AsetekButtonLeds.UI
         };
         public const double KnobRadius = 30, RingOuter = 45, RingInner = 36;
 
+        /// <summary>Centre of every LED on the drawing (used by the idle animations).</summary>
+        public static (double X, double Y) Center(int index) =>
+            _centers.Value.TryGetValue(index, out var c) ? c : (450, 300);
+
+        static readonly System.Lazy<System.Collections.Generic.Dictionary<int, (double, double)>> _centers =
+            new System.Lazy<System.Collections.Generic.Dictionary<int, (double, double)>>(() =>
+            {
+                var d = new System.Collections.Generic.Dictionary<int, (double, double)>();
+                foreach (var g in Segments) d[g.Index] = (g.X + g.W / 2, g.Y + g.H / 2);
+                foreach (var a in Arrows) d[a.Index] = (a.X, a.Y);
+                foreach (var b in Buttons) d[b.Index] = (b.BtnX, b.BtnY - ButtonRadius - BadgeGap - BadgeH / 2);
+                foreach (var r in Rings)
+                    for (int i = 0; i < r.Indexes.Length; i++)
+                    {
+                        double angle = -System.Math.PI / 2 + i * System.Math.PI / 2;   // clockwise from the top
+                        d[r.Indexes[i]] = (r.X + System.Math.Cos(angle) * (RingOuter + RingInner) / 2, r.Y + System.Math.Sin(angle) * (RingOuter + RingInner) / 2);
+                    }
+                return d;
+            });
+
         /// <summary>Decoration: orange encoders (BB, MAP), thumb encoders (hexagons), rocker switches.</summary>
         public static readonly (double X, double Y, double R)[] OrangeKnobs = { (300, 352, 14), (600, 352, 14) };
         public static readonly (double X, double Y, double R)[] Hexes = { (226, 396, 12), (674, 396, 12) };

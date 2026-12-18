@@ -23,6 +23,30 @@ namespace AsetekButtonLeds
             return new Rgb((byte)(R * brightness / 255), (byte)(G * brightness / 255), (byte)(B * brightness / 255));
         }
 
+        public Rgb Times(double k)
+        {
+            k = Math.Max(0, Math.Min(1, k));
+            return new Rgb((byte)(R * k), (byte)(G * k), (byte)(B * k));
+        }
+
+        /// <summary>Fully saturated colour for a hue of 0-1.</summary>
+        public static Rgb FromHue(double hue)
+        {
+            hue = (hue % 1 + 1) % 1 * 6;
+            int i = (int)hue;
+            double f = hue - i;
+            byte up = (byte)(255 * f), down = (byte)(255 * (1 - f));
+            switch (i)
+            {
+                case 0: return new Rgb(255, up, 0);
+                case 1: return new Rgb(down, 255, 0);
+                case 2: return new Rgb(0, 255, up);
+                case 3: return new Rgb(0, down, 255);
+                case 4: return new Rgb(up, 0, 255);
+                default: return new Rgb(255, 0, down);
+            }
+        }
+
         public bool Equals(Rgb o) => R == o.R && G == o.G && B == o.B;
         public override bool Equals(object obj) => obj is Rgb o && Equals(o);
         public override int GetHashCode() => (R << 16) | (G << 8) | B;
