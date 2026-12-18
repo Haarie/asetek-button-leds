@@ -44,14 +44,37 @@ namespace AsetekButtonLeds
                 if (rule.IgnoreZero && (!TryNumber(value, out var z) || Math.Abs(z) < 1e-9)) continue;
                 if (!Matches(rule, value)) continue;
 
-                if (rule.BlinkMs > 0)
-                {
-                    long phase = (long)(now.TimeOfDay.TotalMilliseconds / rule.BlinkMs);
-                    if (phase % 2 == 1) return Rgb.Off;
-                }
-                return Rgb.Parse(rule.Color);
+                return BlinkPhaseOff(rule.BlinkMs, now) ? Rgb.Off : Rgb.Parse(rule.Color);
             }
             return Rgb.Parse(led.DefaultColor);
+        }
+
+        /// <summary>
+        /// The first enabled flag that is out, or null when no flag is out. Its colour already includes blinking.
+        /// </summary>
+        public static FlagSetting ActiveFlag(System.Collections.Generic.IEnumerable<FlagSetting> flags, Func<string, object> getProperty)
+        {
+            if (flags == null) return null;
+            foreach (var flag in flags)
+            {
+                if (flag == null || !flag.Enabled || string.IsNullOrWhiteSpace(flag.Property)) continue;
+                object value;
+                try { value = getProperty(flag.Property); }
+                catch { continue; }
+                if (Truthy(value)) return flag;
+            }
+            return null;
+        }
+
+        public static Rgb FlagColor(FlagSetting flag, DateTime now) =>
+            BlinkPhaseOff(flag.BlinkMs, now) ? Rgb.Off : Rgb.Parse(flag.Color);
+
+        /// <summary>True during the "off" half of a blink (all LEDs share one clock, so they blink together).</summary>
+        static bool BlinkPhaseOff(int blinkMs, DateTime now)
+        {
+            if (blinkMs <= 0) return false;
+            long phase = (long)(now.TimeOfDay.TotalMilliseconds / blinkMs);
+            return phase % 2 == 1;
         }
 
         static bool Matches(LedRule rule, object value)

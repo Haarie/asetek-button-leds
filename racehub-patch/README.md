@@ -12,6 +12,11 @@ Listed LEDs get slot number 0 ("unused") and the wheel ignores them. Nothing els
 `NullableAttribute` entries that nothing reads at runtime). The patcher refuses to patch if RaceHub's code
 doesn't look as expected.
 
+## Easiest: from SimHub
+
+The plugin page has **Patch RaceHub** and **Restore original** buttons (with no LED selected). They do
+the steps below for you. The rest of this page is for doing it by hand.
+
 ## Build
 
 ```

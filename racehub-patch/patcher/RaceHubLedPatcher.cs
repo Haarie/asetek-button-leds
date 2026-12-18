@@ -9,12 +9,19 @@
 //   RaceHubLedPatcher.exe            patch the default RaceHub install
 //   RaceHubLedPatcher.exe --restore  put the original Assembly-CSharp.dll back
 //   RaceHubLedPatcher.exe <path to Assembly-CSharp.dll> [--restore]
+// Options used by the SimHub plugin's Patch / Restore buttons:
+//   --close-racehub   close RaceHub first (it locks its DLLs while running)
+//   --log <file>      also write the messages to this file
 //
 // Safe to run twice; it detects an already patched DLL. Re-run after every RaceHub update.
 
 using System;
+using System.Collections.Generic;
+using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Runtime.InteropServices;
+using System.Text;
 using Mono.Cecil;
 using Mono.Cecil.Cil;
 
@@ -24,12 +31,23 @@ static class Program
     const string TypeName = "Race_Hub_Scripts.Services.SteeringWheel.SteeringWheelCommunicationService";
     const string MethodName = "SetAllLedColorsOnWheel";
 
+    static string _logFile;
+
     static int Main(string[] args)
     {
         try
         {
-            bool restore = args.Contains("--restore");
-            string target = args.FirstOrDefault(a => !a.StartsWith("--")) ?? DefaultPath;
+            bool restore = false, closeRaceHub = false;
+            string target = null;
+            for (int i = 0; i < args.Length; i++)
+            {
+                if (args[i] == "--restore") restore = true;
+                else if (args[i] == "--close-racehub") closeRaceHub = true;
+                else if (args[i] == "--log" && i + 1 < args.Length) _logFile = args[++i];
+                else if (!args[i].StartsWith("--")) target = args[i];
+            }
+            target = target ?? DefaultPath;
+            if (closeRaceHub) CloseRaceHub(target);
             string exeDir = AppDomain.CurrentDomain.BaseDirectory;
             string managedDir = Path.GetDirectoryName(Path.GetFullPath(target));
             string backup = target + ".orig";
@@ -40,7 +58,7 @@ static class Program
             {
                 if (!File.Exists(backup)) return Fail("No backup found (" + backup + "). Reinstall RaceHub to restore.");
                 File.Copy(backup, target, true);
-                Console.WriteLine("Restored the original RaceHub DLL. (AsetekLedFilter.dll can stay; it is unused now.)");
+                Say("Restored the original RaceHub. (AsetekLedFilter.dll can stay; it is unused now.)");
                 return 0;
             }
 
@@ -56,7 +74,7 @@ static class Program
             if (module.AssemblyReferences.Any(r => r.Name == "AsetekLedFilter"))
             {
                 CopyFilter(exeDir, managedDir);
-                Console.WriteLine("RaceHub is already patched. Filter DLL refreshed. Nothing else to do.");
+                Say("RaceHub is already patched. Filter DLL refreshed. Nothing else to do.");
                 return 0;
             }
 
@@ -97,8 +115,8 @@ static class Program
             File.Delete(tmp);
             CopyFilter(exeDir, managedDir);
 
-            Console.WriteLine("Patched RaceHub. Backup: " + backup);
-            Console.WriteLine("LEDs listed in %APPDATA%\\Asetek SimSports\\RaceHub\\SkipLeds.txt are no longer sent by RaceHub.");
+            Say("Patched RaceHub. Backup: " + backup);
+            Say("LEDs listed in %APPDATA%\\Asetek SimSports\\RaceHub\\SkipLeds.txt are no longer sent by RaceHub.");
             return 0;
         }
         catch (AssemblyResolutionException ex)
@@ -124,11 +142,65 @@ static class Program
         File.Copy(Path.Combine(exeDir, "AsetekLedFilter.dll"), Path.Combine(managedDir, "AsetekLedFilter.dll"), true);
     }
 
+    /// <summary>Closes every running program from RaceHub's install folder and waits until its files are free.</summary>
+    static void CloseRaceHub(string target)
+    {
+        // ...\RaceHub™\Application Folder\Build\RaceHub™_Data\Managed\Assembly-CSharp.dll -> ...\RaceHub™
+        var dir = new DirectoryInfo(Path.GetDirectoryName(Path.GetFullPath(target)));
+        while (dir != null && !(dir.Name.StartsWith("RaceHub", StringComparison.OrdinalIgnoreCase) && !dir.Name.EndsWith("_Data", StringComparison.OrdinalIgnoreCase)))
+            dir = dir.Parent;
+        if (dir == null) return;
+        string root = dir.FullName.TrimEnd('\\') + "\\";
+
+        var closing = new List<Process>();
+        foreach (var p in Process.GetProcesses())
+        {
+            string path = ImagePath(p.Id);
+            if (path != null && path.StartsWith(root, StringComparison.OrdinalIgnoreCase) && p.Id != Process.GetCurrentProcess().Id)
+            {
+                try { p.Kill(); closing.Add(p); Say("Closed " + Path.GetFileName(path)); }
+                catch (Exception ex) { Say("Could not close " + Path.GetFileName(path) + ": " + ex.Message); }
+            }
+            else p.Dispose();
+        }
+        foreach (var p in closing) { try { p.WaitForExit(10000); } catch { } p.Dispose(); }
+        if (closing.Count > 0) System.Threading.Thread.Sleep(1000);   // let Windows release the files
+    }
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    static extern IntPtr OpenProcess(int access, bool inherit, int pid);
+
+    [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+    static extern bool QueryFullProcessImageName(IntPtr process, int flags, StringBuilder name, ref int size);
+
+    [DllImport("kernel32.dll")]
+    static extern bool CloseHandle(IntPtr handle);
+
+    static string ImagePath(int pid)
+    {
+        IntPtr h = OpenProcess(0x1000 /* PROCESS_QUERY_LIMITED_INFORMATION */, false, pid);
+        if (h == IntPtr.Zero) return null;
+        try
+        {
+            var sb = new StringBuilder(1024);
+            int size = sb.Capacity;
+            return QueryFullProcessImageName(h, 0, sb, ref size) ? sb.ToString() : null;
+        }
+        finally { CloseHandle(h); }
+    }
+
+    static void Say(string message)
+    {
+        Console.WriteLine(message);
+        if (_logFile != null) try { File.AppendAllText(_logFile, message + Environment.NewLine); } catch { }
+    }
+
     static int Fail(string message)
     {
         Console.ForegroundColor = ConsoleColor.Red;
         Console.WriteLine(message);
         Console.ResetColor();
+        if (_logFile != null) try { File.AppendAllText(_logFile, message + Environment.NewLine); } catch { }
         return 1;
     }
 }

@@ -25,6 +25,7 @@ you enabled.
 | `src/Settings.cs` | Settings model (`PluginSettings`, `LedConfig`, `LedRule`), saved as JSON by SimHub. |
 | `src/LedLayout.cs` | Map of the 47 LEDs: firmware number ↔ label ↔ effects-editor position; default example rules. |
 | `src/RuleEngine.cs` | Evaluates an LED's rules against SimHub properties: first match wins, blinking, ignore-zero, brightness. |
+| `src/RaceHubPatch.cs` | Runs the patcher for the Patch / Restore buttons (as administrator) and restarts RaceHub. |
 | `src/SimHubLedsEngine.cs` | Wraps SimHub's own LED effects engine (`RGBLedsDriver`) so LEDs can take their colour from it. |
 | `src/Transport/AsetekProtocol.cs` | Builds the USB packets. |
 | `src/Transport/HidDevice.cs` | Minimal Windows HID access (SetupAPI / hid.dll P/Invoke), opened shared with RaceHub. |
@@ -39,13 +40,16 @@ you enabled.
 SimHub calls `DataUpdate` about 60 times per second. At most every `MinSendIntervalMs`:
 
 1. Skip if the plugin is disabled, or no game is running while `OnlyWhenGameRunning` is set.
-2. For every LED with **Plugin controls this LED** ticked, work out its colour:
+2. Check the flags (when `FlagOverride` is on): the first enabled flag in `Flags` whose property is true
+   is the active flag. While a flag is out, every LED the plugin controls gets the flag colour (blinking
+   on the shared clock, scaled by `Brightness`) and step 3 is skipped for those LEDs.
+3. For every other LED with **Plugin controls this LED** ticked, work out its colour:
    - **Own rules**: `RuleEngine.Evaluate` walks the rules top to bottom. The first enabled rule whose
      condition matches gives the colour; if it has `BlinkMs`, the colour alternates with off on a
      shared clock. With `IgnoreZero`, a rule is skipped while its property is 0 or missing. No match:
      the base colour. The result is scaled by `Brightness`.
    - **SimHub LED effects**: the colour at that LED's position in SimHub's effects result.
-3. Hand the frame (LED number → colour) to `WheelLedSender`.
+4. Hand the frame (LED number → colour) to `WheelLedSender`.
 
 `WheelLedSender` runs on its own thread. It opens the wheel, sends each new frame, and repeats the
 current frame `RepeatHz` times per second (with a 1 ms Windows timer for accurate timing), so the
@@ -142,6 +146,25 @@ call     AsetekLedFilter.LedFilter::Map(int)  // added: returns 0 for LEDs to sk
 otherwise. Slot 0 means "unused", so the wheel ignores those slots, and the plugin is the only one
 writing those LEDs. The plugin rewrites `SkipLeds.txt` whenever you change which LEDs it controls
 (`ManageRaceHubSkipList`).
+
+### Patch / Restore buttons
+
+The plugin build also builds the patcher and copies it to `SimHub\AsetekButtonLeds\RaceHubPatch\`.
+The buttons (`RaceHubPatch.cs`):
+
+1. note which RaceHub program is running (by its path under `Asetek SimSports\RaceHub…`);
+2. start `RaceHubLedPatcher.exe [--restore] --close-racehub --log <temp file>` with the `runas` verb,
+   so Windows asks for administrator rights (declining shows "cancelled");
+3. the patcher closes every program from RaceHub's install folder (it locks its DLLs while running),
+   patches or restores, and writes its messages to the log file;
+4. the plugin shows those messages on the page and in its log, and starts RaceHub again as the normal
+   user if it was running before.
+
+Patcher command line:
+
+```
+RaceHubLedPatcher.exe [path to Assembly-CSharp.dll] [--restore] [--close-racehub] [--log <file>]
+```
 
 Safety measures in the patcher:
 - it checks that the method looks exactly as expected and refuses otherwise;

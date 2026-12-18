@@ -38,6 +38,7 @@ namespace AsetekButtonLeds
         bool _gameRunning;
         DateTime _nextDeviceCheck = DateTime.MinValue;
         bool _deviceIntegrationFailed;
+        volatile string _activeFlag;     // name of the flag that currently overrides the LEDs (null = none)
 
         public string LeftMenuTitle => "Asetek LEDs";
         public ImageSource PictureIcon => null;
@@ -46,6 +47,7 @@ namespace AsetekButtonLeds
         public string EngineError => _engineError;
         public string ConnectionStatus => _sender?.Status ?? "";
         public bool GameRunning => _gameRunning;
+        public string ActiveFlag => _activeFlag;
 
         public void Init(PluginManager pluginManager)
         {
@@ -117,10 +119,16 @@ namespace AsetekButtonLeds
             var localNow = DateTime.Now;
             lock (SettingsLock)
             {
+                // A flag that is out overrides every LED the plugin controls.
+                var flag = Settings.FlagOverride ? RuleEngine.ActiveFlag(Settings.Flags, name => pluginManager.GetPropertyValue(name)) : null;
+                _activeFlag = flag?.Name;
+                Rgb flagColor = flag != null ? RuleEngine.FlagColor(flag, localNow).Scale(Settings.Brightness) : Rgb.Off;
+
                 foreach (var led in Settings.Leds)
                 {
                     if (led.Index < 1 || led.Index > 255) continue;
-                    Rgb color = led.Source == LedSource.SimHub
+                    Rgb color = led.Enabled && flag != null ? flagColor
+                        : led.Source == LedSource.SimHub
                         ? FromEffects(effectColors, led.Index)
                         : RuleEngine.Evaluate(led, name => pluginManager.GetPropertyValue(name), localNow).Scale(Settings.Brightness);
                     _preview[led.Index] = color;
@@ -170,7 +178,7 @@ namespace AsetekButtonLeds
             tabs.Items.Add(new TabItem { Header = "Wheel", Content = new UI.WheelPage(this) });
             Control effects = null;
             try { effects = CreateEffectsPage(); } catch (Exception ex) { Log("LED effects page failed: " + ex.Message); }
-            if (effects != null) tabs.Items.Add(new TabItem { Header = "SimHub LED effects", Content = effects });
+            if (effects != null) tabs.Items.Add(new TabItem { Header = "Button LED effects", Content = effects });
             var outer = new DockPanel { LastChildFill = true };
             var note = new TextBlock
             {
@@ -363,6 +371,8 @@ namespace AsetekButtonLeds
                 loaded.Leds = LedLayout.CreateDefault();
             else
                 LedLayout.AddMissing(loaded.Leds);   // older files: make sure all 47 LEDs exist
+            if (loaded.Flags == null || loaded.Flags.Count == 0)
+                loaded.Flags = FlagSetting.CreateDefault();
             lock (SettingsLock) Settings = loaded;
             this.SaveCommonSettings("Settings", Settings);
         }

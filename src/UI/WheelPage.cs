@@ -32,7 +32,11 @@ namespace AsetekButtonLeds.UI
         RadioButton _srcRules, _srcSimHub;
         TextBox _defaultColorBox;
         Border _defaultSwatch;
-        StackPanel _rulesSection, _ruleEditor, _editorPanel;
+        StackPanel _rulesSection, _ruleEditor, _editorPanel, _ledPanel, _globalPanel;
+        TextBlock _deselect, _flagState, _patchStatus;
+        CheckBox _flagOverrideBox;
+        Button _patchButton, _restoreButton;
+        readonly List<(FlagSetting Flag, TextBlock State)> _flagRows = new List<(FlagSetting, TextBlock)>();
         ListBox _rulesList;
         TextBox _ruleName, _ruleValue, _ruleColor, _ruleBlink;
         ComboBox _ruleProperty, _ruleComparison;
@@ -309,21 +313,27 @@ namespace AsetekButtonLeds.UI
             _editorPanel.Children.Add(_title);
             _editorPanel.Children.Add(new Border { Height = 1, Background = Hex("#555555"), Margin = new Thickness(0, 6, 0, 0) });
             _editorPanel.Children.Add(_hint);
-            var deselect = new TextBlock { Text = "Deselect all", Foreground = TextDim, TextDecorations = TextDecorations.Underline, Cursor = Cursors.Hand, Margin = new Thickness(0, 0, 0, 8) };
-            deselect.MouseLeftButtonDown += (s2, e2) => { _selected.Clear(); ShowSelection(); Refresh(); };
-            _editorPanel.Children.Add(deselect);
+            _deselect = new TextBlock { Text = "Deselect all (back to wheel settings)", Foreground = TextDim, TextDecorations = TextDecorations.Underline, Cursor = Cursors.Hand, Margin = new Thickness(0, 0, 0, 8) };
+            _deselect.MouseLeftButtonDown += (s2, e2) => { _selected.Clear(); ShowSelection(); Refresh(); };
+            _editorPanel.Children.Add(_deselect);
+
+            _globalPanel = BuildGlobalPanel();
+            _editorPanel.Children.Add(_globalPanel);
+
+            _ledPanel = new StackPanel();
+            _editorPanel.Children.Add(_ledPanel);
 
             _enabledBox = new CheckBox { Content = "Plugin controls this LED (RaceHub leaves it alone)", Foreground = TextLight, Margin = new Thickness(0, 4, 0, 8) };
             _enabledBox.Click += (s, e) => ForSelected(l => l.Enabled = _enabledBox.IsChecked == true);
-            _editorPanel.Children.Add(_enabledBox);
+            _ledPanel.Children.Add(_enabledBox);
 
-            _editorPanel.Children.Add(Caption("Colour source"));
+            _ledPanel.Children.Add(Caption("Colour source"));
             _srcRules = new RadioButton { Content = "Own rules (below)", GroupName = "src", Foreground = TextLight };
-            _srcSimHub = new RadioButton { Content = "SimHub LED effects (tab 'SimHub LED effects')", GroupName = "src", Foreground = TextLight, Margin = new Thickness(0, 2, 0, 8) };
+            _srcSimHub = new RadioButton { Content = "SimHub LED effects (tab 'Button LED effects')", GroupName = "src", Foreground = TextLight, Margin = new Thickness(0, 2, 0, 8) };
             _srcRules.Checked += (s, e) => { ForSelected(l => l.Source = LedSource.Rules); UpdateRulesVisibility(); };
             _srcSimHub.Checked += (s, e) => { ForSelected(l => l.Source = LedSource.SimHub); UpdateRulesVisibility(); };
-            _editorPanel.Children.Add(_srcRules);
-            _editorPanel.Children.Add(_srcSimHub);
+            _ledPanel.Children.Add(_srcRules);
+            _ledPanel.Children.Add(_srcSimHub);
 
             _rulesSection = new StackPanel();
             _rulesSection.Children.Add(Caption("Base colour (when no rule matches)"));
@@ -380,8 +390,129 @@ namespace AsetekButtonLeds.UI
             _ruleEditor.Children.Add(_ruleEnabled);
 
             _rulesSection.Children.Add(_ruleEditor);
-            _editorPanel.Children.Add(_rulesSection);
+            _ledPanel.Children.Add(_rulesSection);
             return _editorPanel;
+        }
+
+        // ---------------------------------------------------------------- wheel settings (nothing selected)
+
+        StackPanel BuildGlobalPanel()
+        {
+            var panel = new StackPanel();
+            var settings = _plugin.Settings;
+
+            panel.Children.Add(Heading("Flags"));
+            _flagOverrideBox = new CheckBox { Content = "Flags override all LEDs the plugin controls", Foreground = TextLight, IsChecked = settings.FlagOverride, Margin = new Thickness(0, 2, 0, 4) };
+            _flagOverrideBox.Click += (s, e) => { settings.FlagOverride = _flagOverrideBox.IsChecked == true; ScheduleSave(); };
+            panel.Children.Add(_flagOverrideBox);
+            panel.Children.Add(new TextBlock { Text = "While a flag is out, those LEDs show its colour. The first flag in the list wins. Blink: on/off time in ms, 0 = steady.", Foreground = TextDim, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 6) });
+            _flagState = new TextBlock { Foreground = TextLight, Margin = new Thickness(0, 0, 0, 6) };
+            panel.Children.Add(_flagState);
+
+            var grid = new Grid();
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(78) });
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(48) });
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(14) });
+            int row = 0;
+            void Cell(UIElement el, int col) { Grid.SetRow(el, row); Grid.SetColumn(el, col); grid.Children.Add(el); }
+            grid.RowDefinitions.Add(new RowDefinition());
+            Cell(new TextBlock { Text = "Flag", Foreground = TextDim }, 0);
+            Cell(new TextBlock { Text = "Colour", Foreground = TextDim }, 2);
+            Cell(new TextBlock { Text = "Blink", Foreground = TextDim }, 3);
+
+            foreach (var flag in settings.Flags ?? new List<FlagSetting>())
+            {
+                var f = flag;
+                row++;
+                grid.RowDefinitions.Add(new RowDefinition());
+                var on = new CheckBox { Content = f.Name, Foreground = TextLight, IsChecked = f.Enabled, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 3, 4, 3), ToolTip = f.Property };
+                on.Click += (s, e) => { lock (_plugin.SettingsLock) f.Enabled = on.IsChecked == true; ScheduleSave(); };
+                Cell(on, 0);
+
+                var swatch = new Border { Width = 22, Height = 20, BorderBrush = Rim, BorderThickness = new Thickness(1), Margin = new Thickness(0, 0, 4, 0), Background = Hex(NormalizeHex(f.Color) ?? "#000000"), Cursor = Cursors.Hand, ToolTip = "Click to pick a colour" };
+                var color = new TextBox { Text = f.Color, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 4, 0) };
+                color.TextChanged += (s, e) =>
+                {
+                    var hex = NormalizeHex(color.Text);
+                    if (hex == null) return;
+                    swatch.Background = Hex(hex);
+                    lock (_plugin.SettingsLock) f.Color = hex;
+                    ScheduleSave();
+                };
+                swatch.MouseLeftButtonDown += (s, e) => ShowPalette(swatch, hex => color.Text = hex);
+                Cell(swatch, 1);
+                Cell(color, 2);
+
+                var blink = new TextBox { Text = f.BlinkMs.ToString(CultureInfo.InvariantCulture), VerticalAlignment = VerticalAlignment.Center };
+                blink.TextChanged += (s, e) => { if (int.TryParse(blink.Text, out var v) && v >= 0) { lock (_plugin.SettingsLock) f.BlinkMs = v; ScheduleSave(); } };
+                Cell(blink, 3);
+
+                var state = new TextBlock { Text = "●", Foreground = LedOffStroke, VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Right, ToolTip = "Lit while this flag is out" };
+                Cell(state, 4);
+                _flagRows.Add((f, state));
+            }
+            panel.Children.Add(grid);
+
+            panel.Children.Add(Heading("RaceHub patch"));
+            panel.Children.Add(new TextBlock
+            {
+                Text = "Makes RaceHub leave the LEDs the plugin controls alone (no flicker). Apply it again after every RaceHub update. "
+                     + "RaceHub is closed while patching and started again afterwards; Windows asks for administrator permission.",
+                Foreground = TextDim, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 2, 0, 6)
+            });
+            var buttons = new WrapPanel();
+            _patchButton = SmallButton("Patch RaceHub", () => RunPatch(false));
+            _restoreButton = SmallButton("Restore original", () => RunPatch(true));
+            buttons.Children.Add(_patchButton);
+            buttons.Children.Add(_restoreButton);
+            panel.Children.Add(buttons);
+            _patchStatus = new TextBlock { Foreground = TextLight, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 0) };
+            panel.Children.Add(_patchStatus);
+            return panel;
+        }
+
+        TextBlock Heading(string text) => new TextBlock { Text = text, FontSize = 15, FontWeight = FontWeights.Bold, Foreground = TextLight, Margin = new Thickness(0, 10, 0, 2) };
+
+        /// <summary>Small colour palette below a swatch.</summary>
+        void ShowPalette(FrameworkElement target, Action<string> pick)
+        {
+            var popup = new Popup { PlacementTarget = target, Placement = PlacementMode.Bottom, StaysOpen = false, AllowsTransparency = true };
+            var pal = new WrapPanel { Width = 6 * 24 + 8, Background = PanelBrush };
+            foreach (var hex in Palette)
+            {
+                var b = new Border { Width = 20, Height = 20, Margin = new Thickness(2), Background = Hex(hex), BorderBrush = Rim, BorderThickness = new Thickness(1), Cursor = Cursors.Hand, ToolTip = hex };
+                b.MouseLeftButtonDown += (s, e) => { pick(hex); popup.IsOpen = false; };
+                pal.Children.Add(b);
+            }
+            popup.Child = new Border { Child = pal, BorderBrush = Rim, BorderThickness = new Thickness(1), Padding = new Thickness(2) };
+            popup.IsOpen = true;
+        }
+
+        async void RunPatch(bool restore)
+        {
+            _patchButton.IsEnabled = _restoreButton.IsEnabled = false;
+            _patchStatus.Foreground = TextLight;
+            _patchStatus.Text = (restore ? "Restoring" : "Patching") + " RaceHub… confirm the Windows permission prompt.";
+            try
+            {
+                string result = await RaceHubPatch.RunAsync(restore, _plugin.Log);
+                bool failed = result.IndexOf("cancel", StringComparison.OrdinalIgnoreCase) >= 0
+                           || result.IndexOf("fail", StringComparison.OrdinalIgnoreCase) >= 0
+                           || result.IndexOf("not found", StringComparison.OrdinalIgnoreCase) >= 0
+                           || result.IndexOf("changed", StringComparison.OrdinalIgnoreCase) >= 0
+                           || result.IndexOf("denied", StringComparison.OrdinalIgnoreCase) >= 0;
+                _patchStatus.Foreground = failed ? Hex("#FF7060") : Hex("#7CD67C");
+                _patchStatus.Text = result;
+            }
+            catch (Exception ex)
+            {
+                _patchStatus.Foreground = Hex("#FF7060");
+                _patchStatus.Text = "Failed: " + ex.Message;
+                _plugin.Log("RaceHub patch failed: " + ex);
+            }
+            finally { _patchButton.IsEnabled = _restoreButton.IsEnabled = true; }
         }
 
         StackPanel ColorRow(out TextBox box, out Border swatch, Action<string> onChange)
@@ -457,13 +588,14 @@ namespace AsetekButtonLeds.UI
 
                 var first = First;
                 bool any = first != null;
-                foreach (UIElement child in _editorPanel.Children)
-                    if (child != _title && child != _hint && !(child is Border) && !(child is TextBlock)) child.IsEnabled = any;
+                _ledPanel.Visibility = any ? Visibility.Visible : Visibility.Collapsed;
+                _deselect.Visibility = any ? Visibility.Visible : Visibility.Collapsed;
+                _globalPanel.Visibility = any ? Visibility.Collapsed : Visibility.Visible;
 
                 if (!any)
                 {
-                    _title.Text = "Select one or more LEDs";
-                    _hint.Text = "Click an LED on the wheel. LEDs the plugin controls glow in their live colour; LEDs RaceHub controls only show a faint hint.";
+                    _title.Text = "Wheel settings";
+                    _hint.Text = "Click an LED on the wheel to edit it (Ctrl+click for several). LEDs the plugin controls glow in their live colour; LEDs RaceHub controls only show a faint hint.";
                     _rulesList.ItemsSource = null;
                     _ruleEditor.Visibility = Visibility.Collapsed;
                     return;
@@ -528,6 +660,15 @@ namespace AsetekButtonLeds.UI
 
         void ShowRule()
         {
+            if (_globalPanel.Visibility == Visibility.Visible)
+            {
+                string active = _plugin.ActiveFlag;
+                _flagState.Text = !_plugin.Settings.FlagOverride ? "Flag override is off."
+                                : active != null ? "Flag out now: " + active : "No flag out.";
+                foreach (var (flag, state) in _flagRows)
+                    state.Foreground = flag.Name == active ? Hex(NormalizeHex(flag.Color) ?? "#FFFFFF") : LedOffStroke;
+            }
+
             var r = CurrentRule;
             _ruleEditor.Visibility = r == null ? Visibility.Collapsed : Visibility.Visible;
             if (r == null) return;
@@ -560,6 +701,15 @@ namespace AsetekButtonLeds.UI
         void EditRule(Action<LedRule> change)
         {
             if (_loading) return;
+            if (_globalPanel.Visibility == Visibility.Visible)
+            {
+                string active = _plugin.ActiveFlag;
+                _flagState.Text = !_plugin.Settings.FlagOverride ? "Flag override is off."
+                                : active != null ? "Flag out now: " + active : "No flag out.";
+                foreach (var (flag, state) in _flagRows)
+                    state.Foreground = flag.Name == active ? Hex(NormalizeHex(flag.Color) ?? "#FFFFFF") : LedOffStroke;
+            }
+
             var r = CurrentRule;
             if (r == null) return;
             lock (_plugin.SettingsLock) change(r);
@@ -675,6 +825,15 @@ namespace AsetekButtonLeds.UI
             var s = _plugin.Settings;
             _status.Text = $"{(s.Enabled ? "Sending" : "Not sending")} · {(_plugin.GameRunning ? "game running" : "no game")} · wheel: {_plugin.ConnectionStatus}" +
                            (_plugin.Engine == null ? " · SimHub LED effects unavailable" : "");
+
+            if (_globalPanel.Visibility == Visibility.Visible)
+            {
+                string active = _plugin.ActiveFlag;
+                _flagState.Text = !_plugin.Settings.FlagOverride ? "Flag override is off."
+                                : active != null ? "Flag out now: " + active : "No flag out.";
+                foreach (var (flag, state) in _flagRows)
+                    state.Foreground = flag.Name == active ? Hex(NormalizeHex(flag.Color) ?? "#FFFFFF") : LedOffStroke;
+            }
 
             var r = CurrentRule;
             _liveValue.Text = r == null ? "" : "Live value: " + (_plugin.GetLiveValue(r.Property) is string v && v.Length > 0 ? v : "(start a game to see it)");

@@ -53,9 +53,13 @@ the wheel's ids (not the wheelbase's, which shows up as a separate device).
 
 RaceHub keeps repainting every LED on the wheel. Without the patch the plugin wins by repeating its
 colours very often, but you will still see a little flicker. The patch makes RaceHub skip the LEDs the
-plugin controls. See [racehub-patch/README.md](../racehub-patch/README.md) for the build and install steps.
+plugin controls.
 
-Run the patcher again after every RaceHub update.
+The easy way: on the plugin page, with no LED selected, click **Patch RaceHub** (see
+[RaceHub patch buttons](#racehub-patch-buttons)). Doing it by hand is described in
+[racehub-patch/README.md](../racehub-patch/README.md).
+
+Apply the patch again after every RaceHub update.
 
 ## 5. Where to find the settings
 
@@ -73,14 +77,15 @@ At the top:
 |---|---|
 | Plugin sends to the wheel | Master switch. Off = the plugin sends nothing and RaceHub keeps every LED. |
 | Only while a game runs | On = the plugin only sends while SimHub sees a running game. |
-| Brightness (own rules) | Scales every colour that comes from your own rules (0-255). |
+| Brightness (own rules) | Scales every colour that comes from your own rules and the flag colours (0-255). |
 | Status line | Sending or not, whether a game is running, and the wheel connection (e.g. `Connected (64 B out)`, `Wheel HID interface not found`). |
 
 Below that is a drawing of the wheel. LEDs the plugin controls glow in their live colour; LEDs RaceHub
 still controls only show a faint outline.
 
 - **Click** an LED to edit it. **Ctrl+click** to select several and edit them together.
-- **Deselect all** clears the selection.
+- **Deselect all** clears the selection and brings back the **wheel settings** (flags and RaceHub patch),
+  which the right-hand panel shows whenever no LED is selected.
 
 Changes save automatically after a short pause.
 
@@ -126,6 +131,50 @@ The example LEDs start switched off; tick **Plugin controls this LED** to use th
 Other useful properties: `DataCorePlugin.GameData.ABSActive`, `DataCorePlugin.GameData.Flag_Yellow`,
 `DataCorePlugin.GameData.Flag_Blue`, `DataCorePlugin.GameData.SpeedKmh`,
 `DataCorePlugin.GameData.Gear`, `DataCorePlugin.GameData.Rpms`.
+
+### Flags
+
+With no LED selected, the right-hand panel shows the flag settings. While a flag is out, **every LED the
+plugin controls** shows the flag colour instead of its own colour; LEDs RaceHub controls are not changed.
+When the flag is gone, the LEDs go back to their own rules or effects.
+
+- **Flags override all LEDs the plugin controls**: the master switch.
+- One row per flag: on/off, colour (click the swatch for the palette or type `#RRGGBB`) and blink time
+  in ms (0 = steady). The dot on the right lights while that flag is out, and the line above the list
+  says which flag is out now.
+- When several flags are out at once, the **first one in the list wins**.
+
+| Flag | Default colour | Blink | SimHub property |
+|---|---|---|---|
+| Black (shown red) | red | 500 ms | `DataCorePlugin.GameData.Flag_Black` |
+| Orange (meatball) | orange | 500 ms | `DataCorePlugin.GameData.Flag_Orange` |
+| Blue | blue | 150 ms | `DataCorePlugin.GameData.Flag_Blue` |
+| Yellow | yellow | 300 ms | `DataCorePlugin.GameData.Flag_Yellow` |
+| White | white | 300 ms | `DataCorePlugin.GameData.Flag_White` |
+| Chequered | white | 500 ms | `DataCorePlugin.GameData.Flag_Checkered` |
+| Green | green, **off by default** | 300 ms | `DataCorePlugin.GameData.Flag_Green` |
+
+Green is off by default because some games keep the green flag set during the whole race. Black is shown
+in red, as an LED can't show black. The brightness slider also applies to flag colours. The order of the
+flags can be changed in the settings file (`Flags` list).
+
+### RaceHub patch buttons
+
+Also in the wheel settings (no LED selected):
+
+- **Patch RaceHub** applies the patch. Use it once after installing, and again after every RaceHub update.
+- **Restore original** puts RaceHub's original file back.
+
+What happens when you click:
+1. Windows asks for administrator permission (RaceHub is in Program Files). Say yes.
+2. RaceHub is closed, if it was running.
+3. The patcher runs; its result appears under the buttons (green = done, red = problem).
+4. RaceHub is started again, if it was running.
+
+Clicking Patch on an already patched RaceHub is harmless: it says so and changes nothing. If RaceHub
+has changed so much that the patch no longer fits, the patcher refuses and leaves RaceHub alone.
+
+The buttons use the patcher that the plugin build copies to `SimHub\AsetekButtonLeds\RaceHubPatch\`.
 
 ### The Button LED effects tab
 
@@ -176,7 +225,9 @@ Properties for dashboards: `AsetekButtonLedsPlugin.Enabled`, `.DryRun`, `.Status
 | ReleaseState | 2 | LED state to return to after Identify / ReleaseControl (2 = standalone). |
 | MinSendIntervalMs | 33 | How often colours are recalculated from game data (33 ms ≈ 30×/s). |
 | RepeatHz | 120 | How often colours are repeated to the wheel (10-500). Lower it once the RaceHub patch is installed. |
-| Brightness | 160 | 0-255, for colours from your own rules. |
+| Brightness | 160 | 0-255, for colours from your own rules and flag colours. |
+| FlagOverride | true | Flags override all LEDs the plugin controls. |
+| Flags | (7 flags) | Per-flag name, SimHub property, colour, blink and on/off, in priority order. |
 | OnlyWhenGameRunning | true | Only send while a game is running. |
 | IdentifyMaxIndex / IdentifyStepMs | 60 / 1500 | Range and speed of the identify scan. |
 | Leds | (47 LEDs) | Per-LED configuration, normally edited on the page. |
@@ -190,9 +241,12 @@ The log is in `C:\Program Files (x86)\SimHub\Logs\AsetekButtonLeds.log`. Check i
 | Problem | What to check |
 |---|---|
 | Nothing lights up | `Enabled` true, `DryRun` false, the correct ids; at least one LED with **Plugin controls this LED** ticked; **Only while a game runs** with no game running. Try the ShowBands action. |
-| LEDs flicker between my colour and RaceHub's | Install the RaceHub patch. After a RaceHub update, run the patcher again. |
+| LEDs flicker between my colour and RaceHub's | Click **Patch RaceHub**. After a RaceHub update, click it again. |
+| Patch: "Patcher not found" | Build the plugin again; the build copies the patcher next to SimHub. |
+| Patch: "cancelled" | The Windows permission prompt was declined. Click again and choose Yes. |
+| LEDs keep blinking in a flag colour | That flag is still set in the game (the line above the flag list shows which). Switch that flag off in the list. |
 | A fuel/OK LED is red at the start of a session | Tick **Ignore while the value is 0** on that rule. |
 | The Button LEDs tabs are missing on the device page | Use **Additional plugins → Asetek LEDs**; the log says why the tabs couldn't be added. |
 | The device page is empty | Update to the latest version (fixed) and send the log if it happens again. |
 | After a SimHub update the plugin is gone | Build again: the build copies the DLL into the (new) SimHub folder. Your settings stay. |
-| Undo everything | Untick **Plugin sends to the wheel**, run `RaceHubLedPatcher.exe --restore`, delete `AsetekButtonLeds.dll` from the SimHub folder. |
+| Undo everything | Click **Restore original**, untick **Plugin sends to the wheel**, then delete `AsetekButtonLeds.dll` and the `AsetekButtonLeds` folder from the SimHub folder. |

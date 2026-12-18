@@ -36,8 +36,17 @@
     </Reference>
   </ItemGroup>
 
+  <!-- The RaceHub patcher is built along with the plugin, for the Patch / Restore buttons on the plugin page. -->
+  <ItemGroup>
+    <ProjectReference Include="..\racehub-patch\patcher\RaceHubLedPatcher.csproj" ReferenceOutputAssembly="false" Private="false" />
+  </ItemGroup>
+
   <Target Name="CopyToSimHub" AfterTargets="Build" Condition="'$(Configuration)' == 'Release'">
     <Copy SourceFiles="$(TargetPath)" DestinationFolder="$(SimHubPath)" ContinueOnError="true" />
+    <ItemGroup>
+      <RaceHubPatchFiles Include="..\racehub-patch\patcher\bin\$(Configuration)\net48\RaceHubLedPatcher.exe;..\racehub-patch\patcher\bin\$(Configuration)\net48\RaceHubLedPatcher.exe.config;..\racehub-patch\patcher\bin\$(Configuration)\net48\AsetekLedFilter.dll;..\racehub-patch\patcher\bin\$(Configuration)\net48\Mono.Cecil.dll" />
+    </ItemGroup>
+    <Copy SourceFiles="@(RaceHubPatchFiles)" DestinationFolder="$(SimHubPath)\AsetekButtonLeds\RaceHubPatch" ContinueOnError="true" />
   </Target>
 
 </Project>

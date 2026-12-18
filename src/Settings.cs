@@ -56,6 +56,29 @@ namespace AsetekButtonLeds
         public List<LedRule> Rules { get; set; } = new List<LedRule>();
     }
 
+    /// <summary>A flag that overrides the colour of every LED the plugin controls while it is out.</summary>
+    public class FlagSetting
+    {
+        public string Name { get; set; } = "";
+        public string Property { get; set; } = "";      // e.g. "DataCorePlugin.GameData.Flag_Yellow"
+        public string Color { get; set; } = "#FFD000";
+        public int BlinkMs { get; set; } = 300;         // 0 = steady
+        public bool Enabled { get; set; } = true;
+
+        public static List<FlagSetting> CreateDefault() => new List<FlagSetting>
+        {
+            // Highest priority first: when several flags are out, the first one wins.
+            new FlagSetting { Name = "Black (shown red)", Property = "DataCorePlugin.GameData.Flag_Black", Color = "#FF0000", BlinkMs = 500 },
+            new FlagSetting { Name = "Orange (meatball)", Property = "DataCorePlugin.GameData.Flag_Orange", Color = "#FF6000", BlinkMs = 500 },
+            new FlagSetting { Name = "Blue", Property = "DataCorePlugin.GameData.Flag_Blue", Color = "#0040FF", BlinkMs = 150 },
+            new FlagSetting { Name = "Yellow", Property = "DataCorePlugin.GameData.Flag_Yellow", Color = "#FFC000", BlinkMs = 300 },
+            new FlagSetting { Name = "White", Property = "DataCorePlugin.GameData.Flag_White", Color = "#FFFFFF", BlinkMs = 300 },
+            new FlagSetting { Name = "Chequered", Property = "DataCorePlugin.GameData.Flag_Checkered", Color = "#FFFFFF", BlinkMs = 500 },
+            // Off by default: some games keep the green flag set during the whole race.
+            new FlagSetting { Name = "Green", Property = "DataCorePlugin.GameData.Flag_Green", Color = "#00FF00", BlinkMs = 300, Enabled = false },
+        };
+    }
+
     public class PluginSettings
     {
         /// <summary>Master switch. When false the plugin sends nothing and RaceHub keeps control.</summary>
@@ -93,7 +116,11 @@ namespace AsetekButtonLeds
         public int IdentifyMaxIndex { get; set; } = 60;
         public int IdentifyStepMs { get; set; } = 1500;
 
-        // Left null on purpose: Json.NET would append saved LEDs to a pre-filled list.
+        /// <summary>While a flag is out, all LEDs the plugin controls show the flag colour.</summary>
+        public bool FlagOverride { get; set; } = true;
+
+        // Left null on purpose: Json.NET would append saved items to a pre-filled list.
+        public List<FlagSetting> Flags { get; set; }
         public List<LedConfig> Leds { get; set; }
     }
 }

@@ -28,6 +28,9 @@ rest of the wheel's LEDs directly over USB.
   - whether the plugin controls it (RaceHub's skip list is updated automatically),
   - its colour source: **own rules** (base colour + rules on any SimHub property: condition, colour, blink)
     or **SimHub LED effects** (SimHub's own LED effects editor: RPM, flags, formulas, profiles).
+- **Flag override**: while a flag is out, all LEDs the plugin controls blink in the flag colour
+  (black, orange, blue, yellow, white, chequered, green; colours, blink speed and on/off per flag).
+- **Patch RaceHub / Restore original** buttons on the plugin page: no command line needed.
 - Sends only the LEDs you enable; the rev and flag LEDs stay with RaceHub/SimHub unless you take them over.
 - Background sender with a configurable rate; actions for an LED identify scan and a colour test.
 
