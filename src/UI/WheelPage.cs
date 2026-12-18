@@ -122,6 +122,7 @@ namespace AsetekButtonLeds.UI
             controls.Children.Add(BuildHeader());
             controls.Children.Add(new Border { Height = 1, Background = Brand.Divider, Margin = new Thickness(0, 8, 0, 8) });
             controls.Children.Add(BuildProfileBar());
+            controls.Children.Add(BuildStatusRow());
             var top = new DockPanel();
             var brand = BuildBrandBlock();
             DockPanel.SetDock(brand, Dock.Left);
@@ -158,30 +159,47 @@ namespace AsetekButtonLeds.UI
 
         UIElement BuildHeader()
         {
+            // Each group stays together when the row wraps (the Devices dialog is narrower than the plugin page).
             var bar = new WrapPanel();
-            _pluginEnabledBox = new CheckBox { Content = "Plugin sends to the wheel", Foreground = TextLight, IsChecked = _plugin.Settings.Enabled, Margin = new Thickness(0, 0, 20, 0), VerticalAlignment = VerticalAlignment.Center };
+            _pluginEnabledBox = new CheckBox { Content = "Plugin sends to the wheel", IsChecked = _plugin.Settings.Enabled, Margin = new Thickness(0, 3, 22, 3), VerticalAlignment = VerticalAlignment.Center };
             _pluginEnabledBox.Click += (s, e) => { _plugin.Settings.Enabled = _pluginEnabledBox.IsChecked == true; ScheduleSave(); };
-            _onlyInGameBox = new CheckBox { Content = "Only while a game runs", Foreground = TextLight, IsChecked = _plugin.Settings.OnlyWhenGameRunning, Margin = new Thickness(0, 0, 20, 0), VerticalAlignment = VerticalAlignment.Center };
+            _onlyInGameBox = new CheckBox { Content = "Only while a game runs", IsChecked = _plugin.Settings.OnlyWhenGameRunning, Margin = new Thickness(0, 3, 22, 3), VerticalAlignment = VerticalAlignment.Center };
             _onlyInGameBox.Click += (s, e) => { _plugin.Settings.OnlyWhenGameRunning = _onlyInGameBox.IsChecked == true; ScheduleSave(); };
 
-            var bLabel = new TextBlock { Text = "Brightness (own rules)", Foreground = TextLight, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 6, 0) };
-            _brightness = new Slider { Minimum = 10, Maximum = 255, Width = 140, Value = _plugin.Settings.Brightness, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 20, 0) };
-            _brightness.ValueChanged += (s, e) => { _plugin.Settings.Brightness = (int)_brightness.Value; ScheduleSave(); };
+            var brightness = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 3, 0, 3), ToolTip = "Brightness of the colours from your own rules and of the flag colours" };
+            brightness.Children.Add(new TextBlock { Text = "BRIGHTNESS", Foreground = Brand.Green, FontFamily = Brand.Heading, FontWeight = FontWeights.Bold, FontSize = 15, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 10, 0) });
+            _brightness = new Slider { Minimum = 10, Maximum = 255, Width = 150, Value = _plugin.Settings.Brightness, VerticalAlignment = VerticalAlignment.Center, IsMoveToPointEnabled = true };
+            var brightnessValue = new TextBlock { Text = _plugin.Settings.Brightness.ToString(CultureInfo.InvariantCulture), Foreground = TextLight, FontFamily = Brand.Mono, FontSize = 12.5, Width = 32, TextAlignment = TextAlignment.Right, VerticalAlignment = VerticalAlignment.Center };
+            _brightness.ValueChanged += (s, e) =>
+            {
+                _plugin.Settings.Brightness = (int)_brightness.Value;
+                brightnessValue.Text = ((int)_brightness.Value).ToString(CultureInfo.InvariantCulture);
+                ScheduleSave();
+            };
+            brightness.Children.Add(_brightness);
+            brightness.Children.Add(brightnessValue);
 
-            _status = new TextBlock { Foreground = TextLight, VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap };
-            _statusDot = new System.Windows.Shapes.Ellipse { Width = 10, Height = 10, Fill = LedOffStroke, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 6, 0) };
             bar.Children.Add(_pluginEnabledBox);
             bar.Children.Add(_onlyInGameBox);
-            bar.Children.Add(bLabel);
-            bar.Children.Add(_brightness);
+            bar.Children.Add(brightness);
+            return bar;
+        }
 
-            var status = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 2, 0, 2) };
+        /// <summary>Bottom line of the top card: which profile is in use (left) and the live status (right).</summary>
+        UIElement BuildStatusRow()
+        {
+            _status = new TextBlock { Foreground = TextDim, FontSize = 11.5, VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap };
+            _statusDot = new System.Windows.Shapes.Ellipse { Width = 9, Height = 9, Fill = LedOffStroke, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 6, 0) };
+            var status = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(16, 0, 0, 0) };
             status.Children.Add(_statusDot);
             status.Children.Add(_status);
-            var row = new DockPanel();
+            var row = new DockPanel { Margin = new Thickness(0, 6, 0, 0) };
             DockPanel.SetDock(status, Dock.Right);
             row.Children.Add(status);
-            row.Children.Add(bar);
+            _profileInfo.FontSize = 11.5;
+            _profileInfo.Margin = new Thickness(0);
+            _profileInfo.TextWrapping = TextWrapping.Wrap;
+            row.Children.Add(_profileInfo);
             return row;
         }
 
@@ -205,7 +223,6 @@ namespace AsetekButtonLeds.UI
             bar.Children.Add(_profileBox);
             bar.Children.Add(_newProfileButton);
             bar.Children.Add(_deleteProfileButton);
-            bar.Children.Add(_profileInfo);
             FillProfileBox();
             return bar;
         }
@@ -247,7 +264,7 @@ namespace AsetekButtonLeds.UI
             string game = _plugin.CurrentGame;
             _shownGame = game;
             bool hasOwn = _plugin.ProfileFor(game) != null;
-            _newProfileButton.Content = string.IsNullOrEmpty(game) ? "New profile for this game" : "New profile for " + game;
+            _newProfileButton.Content = (string.IsNullOrEmpty(game) ? "New profile for this game" : "New profile for " + game).ToUpperInvariant();
             _newProfileButton.IsEnabled = !string.IsNullOrEmpty(game) && !hasOwn;
             _newProfileButton.ToolTip = string.IsNullOrEmpty(game) ? "Select a game in SimHub first."
                 : hasOwn ? game + " already has its own profile."

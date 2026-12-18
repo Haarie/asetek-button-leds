@@ -221,6 +221,28 @@ namespace AsetekButtonLeds.UI
     </Setter>
   </Style>
 
+  <Style TargetType='ListBoxItem'>
+    <Setter Property='Foreground' Value='#F3F5F1'/>
+    <Setter Property='Template'>
+      <Setter.Value>
+        <ControlTemplate TargetType='ListBoxItem'>
+          <Border x:Name='Bd' Background='Transparent' BorderThickness='3,0,0,0' BorderBrush='Transparent' Padding='6,3,6,3'>
+            <ContentPresenter/>
+          </Border>
+          <ControlTemplate.Triggers>
+            <Trigger Property='IsMouseOver' Value='True'>
+              <Setter TargetName='Bd' Property='Background' Value='#1C221C'/>
+            </Trigger>
+            <Trigger Property='IsSelected' Value='True'>
+              <Setter TargetName='Bd' Property='Background' Value='#22301A'/>
+              <Setter TargetName='Bd' Property='BorderBrush' Value='#A6FF4D'/>
+            </Trigger>
+          </ControlTemplate.Triggers>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+
   <Style TargetType='TextBox'>
     <Setter Property='Background' Value='#101310'/>
     <Setter Property='Foreground' Value='#F3F5F1'/>
