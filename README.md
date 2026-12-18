@@ -106,3 +106,10 @@ settings file (run `tools\Find-AsetekHid.ps1` for other Asetek wheels).
 RaceHub constantly redraws all wheel LEDs. Without the patch the plugin wins by sending faster
 (`RepeatHz`), which still flickers a little. With `racehub-patch/` installed, RaceHub skips the LEDs the
 plugin controls: no flicker. See [racehub-patch/README.md](racehub-patch/README.md).
+
+## Third-party
+
+- Fonts built into the plugin: [Rajdhani](https://fonts.google.com/specimen/Rajdhani) (Indian Type Foundry) and
+  [JetBrains Mono](https://www.jetbrains.com/lp/mono/), both under the SIL Open Font License 1.1
+  (`src/UI/Fonts/OFL-*.txt`).
+- Mono.Cecil 0.9.5 (MIT) for the RaceHub patcher, see `racehub-patch/lib/`.

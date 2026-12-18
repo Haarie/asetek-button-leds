@@ -64,12 +64,12 @@ namespace AsetekButtonLeds.UI
         Border _ruleSwatch;
         Slider _brightness;
 
-        static readonly SolidColorBrush PanelBrush = Hex("#2B2B2B");
-        static readonly SolidColorBrush Body = Hex("#1C1C1C");
-        static readonly SolidColorBrush Rim = Hex("#3A3A3A");
-        static readonly SolidColorBrush TextLight = Hex("#DDDDDD");
-        static readonly SolidColorBrush TextDim = Hex("#8A8A8A");
-        static readonly SolidColorBrush SelectBrush = Hex("#E8762B");   // RaceHub's orange accent
+        static readonly SolidColorBrush PanelBrush = Hex("#161916");
+        static readonly SolidColorBrush Body = Hex("#101310");
+        static readonly SolidColorBrush Rim = Hex("#3A433A");
+        static readonly SolidColorBrush TextLight = Brand.Text;
+        static readonly SolidColorBrush TextDim = Brand.TextDim;
+        static readonly SolidColorBrush SelectBrush = Brand.Green;     // Sim-Spares green
         static readonly SolidColorBrush LedOff = Hex("#232323");
         static readonly SolidColorBrush LedOffStroke = Hex("#4A4A4A");
         readonly Dictionary<int, TextBlock> _badgeText = new Dictionary<int, TextBlock>();
@@ -102,7 +102,12 @@ namespace AsetekButtonLeds.UI
         public WheelPage(AsetekButtonLedsPlugin plugin)
         {
             _plugin = plugin;
-            Background = Vertical("#222222", "#121212");
+            // Sim-Spares look: carbon background, brand colours and fonts, styled buttons / tabs / check boxes / fields.
+            Background = Brand.CarbonBackground();
+            FontFamily = Brand.Body;
+            Foreground = Brand.Text;
+            try { Resources.MergedDictionaries.Add(Brand.Styles()); }
+            catch (Exception ex) { plugin.Log("Brand styles failed (page uses SimHub's style): " + ex.Message); }
 
             // Timers first: building the page fills in fields, and their change handlers schedule a save.
             _timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(100) };
@@ -113,10 +118,15 @@ namespace AsetekButtonLeds.UI
             _editProfile = plugin.ActiveProfile;
             // Layout: a card on top (switches, status, profile), the wheel on the left, tabs on the right.
             var root = new DockPanel { LastChildFill = true };
-            var top = new StackPanel();
-            top.Children.Add(BuildHeader());
-            top.Children.Add(new Border { Height = 1, Background = Hex("#3A3A3A"), Margin = new Thickness(0, 8, 0, 8) });
-            top.Children.Add(BuildProfileBar());
+            var controls = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+            controls.Children.Add(BuildHeader());
+            controls.Children.Add(new Border { Height = 1, Background = Brand.Divider, Margin = new Thickness(0, 8, 0, 8) });
+            controls.Children.Add(BuildProfileBar());
+            var top = new DockPanel();
+            var brand = BuildBrandBlock();
+            DockPanel.SetDock(brand, Dock.Left);
+            top.Children.Add(brand);
+            top.Children.Add(controls);
             var topCard = Card(top, new Thickness(10, 8, 10, 6));
             DockPanel.SetDock(topCard, Dock.Top);
             root.Children.Add(topCard);
@@ -180,7 +190,7 @@ namespace AsetekButtonLeds.UI
         UIElement BuildProfileBar()
         {
             var bar = new WrapPanel();
-            bar.Children.Add(new TextBlock { Text = "Profile", Foreground = TextLight, FontWeight = FontWeights.Bold, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 6, 0) });
+            bar.Children.Add(new TextBlock { Text = "PROFILE", Foreground = Brand.Green, FontFamily = Brand.Heading, FontWeight = FontWeights.Bold, FontSize = 15, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 10, 0) });
             _profileBox = new ComboBox { Width = 240, Margin = new Thickness(0, 0, 8, 0), VerticalAlignment = VerticalAlignment.Center };
             _profileBox.SelectionChanged += (s, e) =>
             {
@@ -461,9 +471,9 @@ namespace AsetekButtonLeds.UI
                 Content = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, Content = Card(content, new Thickness(0, 6, 4, 4)) }
             };
             _ledTab = Tab("LED", _editorPanel);
-            _flagsTab = Tab("Flags", _flagsPanel);
-            _idleTab = Tab("Idle", _idlePanel);
-            _systemTab = Tab("System", _systemPanel);
+            _flagsTab = Tab("FLAGS", _flagsPanel);
+            _idleTab = Tab("IDLE", _idlePanel);
+            _systemTab = Tab("SYSTEM", _systemPanel);
             foreach (var t in new[] { _ledTab, _flagsTab, _idleTab, _systemTab }) _sideTabs.Items.Add(t);
             _sideTabs.SelectedItem = _ledTab;
             return _sideTabs;
@@ -471,17 +481,39 @@ namespace AsetekButtonLeds.UI
 
         static Border Card(UIElement child, Thickness margin) => new Border
         {
-            Background = Hex("#262626"), BorderBrush = Hex("#353535"), BorderThickness = new Thickness(1),
-            CornerRadius = new CornerRadius(6), Padding = new Thickness(14, 10, 14, 12), Margin = margin, Child = child
+            Background = Brand.Card, BorderBrush = Brand.CardBorder, BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(8), Padding = new Thickness(16, 12, 16, 14), Margin = margin, Child = child
         };
+
+        /// <summary>Steering-wheel mark (green rim, white spokes, orange paddles) with the page title.</summary>
+        UIElement BuildBrandBlock()
+        {
+            var mark = new Canvas { Width = 40, Height = 40, Margin = new Thickness(0, 0, 10, 0), VerticalAlignment = VerticalAlignment.Center };
+            mark.Children.Add(Place(new Rectangle { Width = 5, Height = 16, RadiusX = 2, RadiusY = 2, Fill = Brand.Orange }, 1, 12));
+            mark.Children.Add(Place(new Rectangle { Width = 5, Height = 16, RadiusX = 2, RadiusY = 2, Fill = Brand.Orange }, 34, 12));
+            mark.Children.Add(Place(new Ellipse { Width = 30, Height = 30, Stroke = Brand.Green, StrokeThickness = 3.5 }, 5, 5));
+            foreach (var (x2, y2) in new[] { (7.5, 20.0), (32.5, 20.0), (20.0, 32.5) })
+                mark.Children.Add(new Line { X1 = 20, Y1 = 20, X2 = x2, Y2 = y2, Stroke = Brand.Text, StrokeThickness = 3, StrokeStartLineCap = PenLineCap.Round });
+            mark.Children.Add(Place(new Ellipse { Width = 9, Height = 9, Fill = Brand.Text }, 15.5, 15.5));
+
+            var title = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+            title.Children.Add(new TextBlock { Text = "SIM-SPARES", FontFamily = Brand.Heading, FontWeight = FontWeights.Bold, FontSize = 22, Foreground = Brand.Text, Margin = new Thickness(0, -4, 0, -4) });
+            title.Children.Add(new TextBlock { Text = "ASETEK BUTTON LEDS", FontFamily = Brand.Heading, FontWeight = FontWeights.SemiBold, FontSize = 13, Foreground = Brand.Green });
+
+            var row = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+            row.Children.Add(mark);
+            row.Children.Add(title);
+            var block = new Border { BorderBrush = Brand.Divider, BorderThickness = new Thickness(0, 0, 1, 0), Padding = new Thickness(0, 0, 18, 0), Margin = new Thickness(0, 0, 18, 0), Child = row };
+            return block;
+        }
 
         void BuildEditor()
         {
             _editorPanel = new StackPanel();
-            _title = new TextBlock { FontSize = 18, FontWeight = FontWeights.Bold, Foreground = TextLight, TextWrapping = TextWrapping.Wrap };
+            _title = new TextBlock { FontSize = 22, FontFamily = Brand.Heading, FontWeight = FontWeights.Bold, Foreground = TextLight, TextWrapping = TextWrapping.Wrap };
             _hint = new TextBlock { Foreground = TextDim, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 10) };
             _editorPanel.Children.Add(_title);
-            _editorPanel.Children.Add(new Border { Height = 1, Background = Hex("#555555"), Margin = new Thickness(0, 6, 0, 0) });
+            _editorPanel.Children.Add(new Border { Height = 2, Width = 40, HorizontalAlignment = HorizontalAlignment.Left, Background = Brand.Green, Margin = new Thickness(0, 4, 0, 0) });
             _editorPanel.Children.Add(_hint);
             _deselect = new TextBlock { Text = "Deselect all", Foreground = TextDim, TextDecorations = TextDecorations.Underline, Cursor = Cursors.Hand, Margin = new Thickness(0, 0, 0, 8) };
             _deselect.MouseLeftButtonDown += (s2, e2) => { _selected.Clear(); ShowSelection(); Refresh(); };
@@ -526,7 +558,7 @@ namespace AsetekButtonLeds.UI
 
             _ruleEditor.Children.Add(Caption("SimHub property (type to search, raw game data included)"));
             _ruleEditor.Children.Add(BuildPropertyPicker());
-            _liveValue = new TextBlock { Foreground = TextDim, Margin = new Thickness(0, 2, 0, 4) };
+            _liveValue = new TextBlock { Foreground = Brand.Green, FontFamily = Brand.Mono, FontSize = 12, Margin = new Thickness(0, 3, 0, 4) };
             _ruleEditor.Children.Add(_liveValue);
 
             _ruleEditor.Children.Add(Caption("Condition"));
@@ -752,6 +784,7 @@ namespace AsetekButtonLeds.UI
             });
             var buttons = new WrapPanel();
             _patchButton = SmallButton("Patch RaceHub", () => RunPatch(false));
+            MakePrimary(_patchButton);
             _restoreButton = SmallButton("Restore original", () => RunPatch(true));
             buttons.Children.Add(_patchButton);
             buttons.Children.Add(_restoreButton);
@@ -759,12 +792,12 @@ namespace AsetekButtonLeds.UI
             _patchStatus = new TextBlock { Foreground = TextLight, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 0) };
             panel.Children.Add(_patchStatus);
 
-            panel.Children.Add(new Border { Height = 1, Background = Hex("#3A3A3A"), Margin = new Thickness(0, 14, 0, 0) });
+            panel.Children.Add(new Border { Height = 1, Background = Brand.Divider, Margin = new Thickness(0, 16, 0, 0) });
             panel.Children.Add(Heading("Plugin version"));
-            panel.Children.Add(new TextBlock { Text = "Version " + PluginUpdater.VersionText, Foreground = TextLight, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 2, 0, 2) });
+            panel.Children.Add(new TextBlock { Text = "Version " + PluginUpdater.VersionText, Foreground = TextLight, FontFamily = Brand.Mono, FontSize = 12.5, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 2, 0, 2) });
             string last = PluginUpdater.LastUpdateResult();
             if (last.Length > 0)
-                panel.Children.Add(new TextBlock { Text = "Last update: " + last, Foreground = last.StartsWith("OK") ? Hex("#7CD67C") : Hex("#FF7060"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 2), ToolTip = PluginUpdater.LastUpdateLog });
+                panel.Children.Add(new TextBlock { Text = "Last update: " + last, Foreground = last.StartsWith("OK") ? Brand.Green : Brand.Red, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 2), ToolTip = PluginUpdater.LastUpdateLog });
             panel.Children.Add(new TextBlock
             {
                 Text = "Update now closes SimHub, gets the latest version from GitHub, builds it and starts SimHub again. Needs Git and the .NET SDK; Windows asks for administrator permission.",
@@ -773,6 +806,7 @@ namespace AsetekButtonLeds.UI
             var updateButtons = new WrapPanel();
             _checkButton = SmallButton("Check for updates", () => CheckForUpdates());
             _updateButton = SmallButton("Update now", UpdateNow);
+            MakePrimary(_updateButton);
             updateButtons.Children.Add(_checkButton);
             updateButtons.Children.Add(_updateButton);
             panel.Children.Add(updateButtons);
@@ -789,7 +823,7 @@ namespace AsetekButtonLeds.UI
             try { ShowCheck(_lastCheck = await PluginUpdater.CheckAsync()); }
             catch (Exception ex)
             {
-                _updateStatus.Foreground = Hex("#FF7060");
+                _updateStatus.Foreground = Brand.Red;
                 _updateStatus.Text = "Could not check GitHub: " + (ex.InnerException?.Message ?? ex.Message);
             }
             finally { _checkButton.IsEnabled = true; }
@@ -797,7 +831,7 @@ namespace AsetekButtonLeds.UI
 
         void ShowCheck(PluginUpdater.CheckResult result)
         {
-            _updateStatus.Foreground = result.UpdateAvailable ? Hex("#E8B04B") : TextLight;
+            _updateStatus.Foreground = result.UpdateAvailable ? Brand.Orange : TextLight;
             _updateStatus.Text = result.Message;
         }
 
@@ -813,7 +847,7 @@ namespace AsetekButtonLeds.UI
             catch (Exception ex) { error = "Update could not start: " + ex.Message; }
             if (error != null)
             {
-                _updateStatus.Foreground = Hex("#FF7060");
+                _updateStatus.Foreground = Brand.Red;
                 _updateStatus.Text = error;
                 return;
             }
@@ -907,7 +941,14 @@ namespace AsetekButtonLeds.UI
             _idleSpeedPanel.Visibility = mode == IdleMode.Breathing || mode == IdleMode.Rainbow || mode == IdleMode.Scanner ? Visibility.Visible : Visibility.Collapsed;
         }
 
-        TextBlock Heading(string text, double top = 12) => new TextBlock { Text = text, FontSize = 15, FontWeight = FontWeights.Bold, Foreground = TextLight, Margin = new Thickness(0, top, 0, 4) };
+        /// <summary>Section heading: a green bar and the title in Rajdhani capitals.</summary>
+        UIElement Heading(string text, double top = 14)
+        {
+            var row = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, top, 0, 6) };
+            row.Children.Add(new Border { Width = 3, Height = 16, Background = Brand.Green, CornerRadius = new CornerRadius(1), Margin = new Thickness(0, 0, 8, 0), VerticalAlignment = VerticalAlignment.Center });
+            row.Children.Add(new TextBlock { Text = text.ToUpperInvariant(), FontFamily = Brand.Heading, FontWeight = FontWeights.Bold, FontSize = 18, Foreground = TextLight, VerticalAlignment = VerticalAlignment.Center });
+            return row;
+        }
 
         /// <summary>Small colour palette below a swatch.</summary>
         void ShowPalette(FrameworkElement target, Action<string> pick)
@@ -937,12 +978,12 @@ namespace AsetekButtonLeds.UI
                            || result.IndexOf("not found", StringComparison.OrdinalIgnoreCase) >= 0
                            || result.IndexOf("changed", StringComparison.OrdinalIgnoreCase) >= 0
                            || result.IndexOf("denied", StringComparison.OrdinalIgnoreCase) >= 0;
-                _patchStatus.Foreground = failed ? Hex("#FF7060") : Hex("#7CD67C");
+                _patchStatus.Foreground = failed ? Brand.Red : Brand.Green;
                 _patchStatus.Text = result;
             }
             catch (Exception ex)
             {
-                _patchStatus.Foreground = Hex("#FF7060");
+                _patchStatus.Foreground = Brand.Red;
                 _patchStatus.Text = "Failed: " + ex.Message;
                 _plugin.Log("RaceHub patch failed: " + ex);
             }
@@ -980,7 +1021,7 @@ namespace AsetekButtonLeds.UI
             return panel;
         }
 
-        TextBlock Caption(string text) => new TextBlock { Text = text, Foreground = TextDim, Margin = new Thickness(0, 8, 0, 2) };
+        TextBlock Caption(string text) => new TextBlock { Text = text, Foreground = TextDim, FontFamily = Brand.Heading, FontWeight = FontWeights.SemiBold, FontSize = 14, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 10, 0, 3) };
 
         TextBox Input(Action<string> onChange)
         {
@@ -991,9 +1032,14 @@ namespace AsetekButtonLeds.UI
 
         Button SmallButton(string text, Action onClick)
         {
-            var b = new Button { Content = text, Margin = new Thickness(0, 0, 6, 4), Padding = new Thickness(8, 2, 8, 2) };
+            var b = new Button { Content = text.ToUpperInvariant(), Margin = new Thickness(0, 0, 6, 4) };
             b.Click += (s, e) => onClick();
             return b;
+        }
+
+        void MakePrimary(Button b)
+        {
+            if (TryFindResource("PrimaryButton") is Style style) b.Style = style;
         }
 
         // ---------------------------------------------------------------- selection & editing
@@ -1241,7 +1287,7 @@ namespace AsetekButtonLeds.UI
 
             var s = _plugin.Settings;
             bool connected = _plugin.ConnectionStatus.StartsWith("Connected");
-            _statusDot.Fill = !s.Enabled ? LedOffStroke : !connected ? Hex("#E05A4A") : _plugin.GameRunning || _plugin.Idle ? Hex("#5CC85C") : Hex("#E8B04B");
+            _statusDot.Fill = !s.Enabled ? LedOffStroke : !connected ? Brand.Red : _plugin.GameRunning || _plugin.Idle ? Brand.Green : Brand.Orange;
             _status.Text = $"{(s.Enabled ? "Sending" : "Not sending")} · {(_plugin.GameRunning ? "game running" : _plugin.Idle ? "no game: idle animation" : "no game")} · wheel: {_plugin.ConnectionStatus}" +
                            (_plugin.Engine == null ? " · SimHub LED effects unavailable" : "");
 

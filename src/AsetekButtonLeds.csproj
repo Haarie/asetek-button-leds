@@ -37,6 +37,11 @@
     </Reference>
   </ItemGroup>
 
+  <!-- Sim-Spares fonts (SIL Open Font License, see UI\Fonts\OFL-*.txt), built into the DLL. -->
+  <ItemGroup>
+    <Resource Include="UI\Fonts\*.ttf" />
+  </ItemGroup>
+
   <!--
     Version info for the plugin page and the update button: the git commit, its date, whether there were
     uncommitted changes, and this source folder. Without git the build still works (version "unknown").
