@@ -30,11 +30,52 @@
       <Private>false</Private>
     </Reference>
     <Reference Include="System.Drawing" />
+    <Reference Include="System.Net.Http" />
     <Reference Include="Newtonsoft.Json">
       <HintPath>$(SimHubPath)\Newtonsoft.Json.dll</HintPath>
       <Private>false</Private>
     </Reference>
   </ItemGroup>
+
+  <!--
+    Version info for the plugin page and the update button: the git commit, its date, whether there were
+    uncommitted changes, and this source folder. Without git the build still works (version "unknown").
+  -->
+  <PropertyGroup>
+    <!-- In a Windows .cmd file a single % disappears, so it has to be doubled there. -->
+    <_GitPercent Condition="'$(OS)' == 'Windows_NT'">%25%25</_GitPercent>
+    <_GitPercent Condition="'$(OS)' != 'Windows_NT'">%25</_GitPercent>
+  </PropertyGroup>
+  <Target Name="EmbedGitInfo" BeforeTargets="PrepareForBuild">
+    <Exec Command="git rev-parse HEAD" WorkingDirectory="$(MSBuildProjectDirectory)" ConsoleToMSBuild="true" StandardOutputImportance="low" StandardErrorImportance="low" IgnoreExitCode="true" ContinueOnError="true" EchoOff="true">
+      <Output TaskParameter="ConsoleOutput" PropertyName="GitCommit" />
+      <Output TaskParameter="ExitCode" PropertyName="GitExitCode" />
+    </Exec>
+    <Exec Condition="'$(GitExitCode)' == '0'" Command="git log -1 --format=$(_GitPercent)cs" WorkingDirectory="$(MSBuildProjectDirectory)" ConsoleToMSBuild="true" StandardOutputImportance="low" IgnoreExitCode="true" ContinueOnError="true" EchoOff="true">
+      <Output TaskParameter="ConsoleOutput" PropertyName="GitCommitDate" />
+    </Exec>
+    <Exec Condition="'$(GitExitCode)' == '0'" Command="git status --porcelain" WorkingDirectory="$(MSBuildProjectDirectory)" ConsoleToMSBuild="true" StandardOutputImportance="low" IgnoreExitCode="true" ContinueOnError="true" EchoOff="true">
+      <Output TaskParameter="ConsoleOutput" PropertyName="GitStatus" />
+    </Exec>
+    <ItemGroup>
+      <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute" Condition="'$(GitExitCode)' == '0'">
+        <_Parameter1>GitCommit</_Parameter1>
+        <_Parameter2>$(GitCommit)</_Parameter2>
+      </AssemblyAttribute>
+      <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute" Condition="'$(GitExitCode)' == '0'">
+        <_Parameter1>GitCommitDate</_Parameter1>
+        <_Parameter2>$(GitCommitDate)</_Parameter2>
+      </AssemblyAttribute>
+      <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute" Condition="'$(GitExitCode)' == '0' And '$(GitStatus)' != ''">
+        <_Parameter1>GitDirty</_Parameter1>
+        <_Parameter2>true</_Parameter2>
+      </AssemblyAttribute>
+      <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
+        <_Parameter1>SourceDir</_Parameter1>
+        <_Parameter2>$(MSBuildProjectDirectory)</_Parameter2>
+      </AssemblyAttribute>
+    </ItemGroup>
+  </Target>
 
   <!-- The RaceHub patcher is built along with the plugin, for the Patch / Restore buttons on the plugin page. -->
   <ItemGroup>

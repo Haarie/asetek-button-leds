@@ -26,6 +26,7 @@ you enabled.
 | `src/LedLayout.cs` | Map of the 47 LEDs: firmware number ↔ label ↔ effects-editor position; default example rules. |
 | `src/RuleEngine.cs` | Evaluates an LED's rules against SimHub properties: first match wins, blinking, ignore-zero, brightness. |
 | `src/RaceHubPatch.cs` | Runs the patcher for the Patch / Restore buttons (as administrator) and restarts RaceHub. |
+| `src/PluginUpdater.cs` | Version info, the GitHub check and starting the update for the Update now button. |
 | `src/SimHubLedsEngine.cs` | Wraps SimHub's own LED effects engine (`RGBLedsDriver`) so LEDs can take their colour from it. |
 | `src/Transport/AsetekProtocol.cs` | Builds the USB packets. |
 | `src/Transport/HidDevice.cs` | Minimal Windows HID access (SetupAPI / hid.dll P/Invoke), opened shared with RaceHub. |
@@ -34,6 +35,7 @@ you enabled.
 | `src/UI/WheelPage.cs` | The WPF settings page, built in code. |
 | `src/UI/ButtonLedsDevicePart.cs` | Adds the two tabs to SimHub's Asetek device page. |
 | `racehub-patch/` | RaceHub patcher and filter, see below. |
+| `tools/Update-Plugin.ps1` | The update script used by the Update now button. |
 
 ## The per-frame loop
 
@@ -126,6 +128,25 @@ Asetek wheel, run IdentifyLeds and adapt `LedLayout.Map` and `UI/WheelLayout.cs`
 
 Why not a normal SimHub LED device? SimHub's custom-device support only accepts a fixed list of known
 protocols, and none of them is Asetek's.
+
+## Version info and updates
+
+The build (`EmbedGitInfo` in the csproj) runs git and stores four values in the DLL as
+`AssemblyMetadata`: `GitCommit`, `GitCommitDate`, `GitDirty` (uncommitted changes) and `SourceDir`
+(the `src` folder it was built from). Without git the build still works; the version is then unknown.
+
+**Check for updates** calls GitHub's compare API (`/repos/Haarie/asetek-button-leds/compare/<commit>...main`):
+`identical` = up to date, `ahead` = update available (number of commits and the latest message),
+`behind` = this build is newer, 404 = this build's commit is not on GitHub.
+
+**Update now**:
+1. copies `tools\Update-Plugin.ps1` from the source folder to `%TEMP%` (git pull may change the original);
+2. starts it with PowerShell as administrator, with the repository folder, SimHub's exe and process id;
+3. closes SimHub (`Application.Shutdown`), as the loaded plugin DLL can't be replaced;
+4. the script waits for SimHub to exit (and stops it after 60 s), runs `git pull --ff-only` and
+   `dotnet build -c Release -p:SimHubPath=<SimHub folder>`, checks the DLL hash in SimHub's folder,
+   writes `RESULT: OK <commit>` or `RESULT: FAILED <reason>` to `%TEMP%\AsetekButtonLeds-update.log`,
+   and starts SimHub again through Explorer, so SimHub does not run as administrator.
 
 ## The RaceHub patch
 

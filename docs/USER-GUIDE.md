@@ -27,8 +27,8 @@ Tested with: Asetek Forte Formula Pro, RaceHub 4.5.2, Windows 11.
    If SimHub is somewhere else: `dotnet build -c Release -p:SimHubPath="D:\Games\SimHub"`.
 4. Start SimHub. It asks whether to enable the new plugin **Asetek Button LEDs**: allow it.
 
-The build copies `AsetekButtonLeds.dll` into the SimHub folder. To update later, close SimHub,
-run `git pull` and build again.
+The build copies `AsetekButtonLeds.dll` into the SimHub folder. To update later, use the **Update now**
+button on the plugin page (see [Updating](#updating)), or by hand: close SimHub, run `git pull` and build again.
 
 ## 3. First run: connect to the wheel
 
@@ -176,6 +176,24 @@ has changed so much that the patch no longer fits, the patcher refuses and leave
 
 The buttons use the patcher that the plugin build copies to `SimHub\AsetekButtonLeds\RaceHubPatch\`.
 
+### Updating
+
+Also in the wheel settings (no LED selected), under **Plugin version**:
+
+- The version you are running: the git commit and its date (`+ local changes` when you built with
+  uncommitted changes), and the result of the last update.
+- When the page opens it checks GitHub once and says *Up to date* or *Update available* (with the
+  latest change). **Check for updates** checks again.
+- **Update now**: after you confirm, SimHub closes and an update window opens (Windows asks for
+  administrator permission). It waits for SimHub to close, runs `git pull` and `dotnet build -c Release`
+  in the folder you built the plugin from, checks that the new DLL is in SimHub's folder, and starts
+  SimHub again. If something fails, the window stays open with the reason and SimHub starts with the
+  previous version.
+
+Requirements: the plugin must have been built from a git clone (as in step 2), and Git and the .NET SDK
+must be installed. The log of the last update is `%TEMP%\AsetekButtonLeds-update.log`. The same update can
+be run by hand with `tools\Update-Plugin.ps1`.
+
 ### The Button LED effects tab
 
 SimHub's own LED effects editor, sized for all 47 wheel LEDs. It only affects LEDs whose colour source
@@ -249,4 +267,6 @@ The log is in `C:\Program Files (x86)\SimHub\Logs\AsetekButtonLeds.log`. Check i
 | The Button LEDs tabs are missing on the device page | Use **Additional plugins → Asetek LEDs**; the log says why the tabs couldn't be added. |
 | The device page is empty | Update to the latest version (fixed) and send the log if it happens again. |
 | After a SimHub update the plugin is gone | Build again: the build copies the DLL into the (new) SimHub folder. Your settings stay. |
+| Update: "git pull failed" | You changed files in the source folder. Commit or undo them (`git status` shows which), then update again. |
+| Update: "Version unknown" / source folder not found | The installed plugin was built without git or from another folder. Build it once by hand from the git clone; after that the button works. |
 | Undo everything | Click **Restore original**, untick **Plugin sends to the wheel**, then delete `AsetekButtonLeds.dll` and the `AsetekButtonLeds` folder from the SimHub folder. |

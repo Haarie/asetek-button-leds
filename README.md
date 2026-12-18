@@ -14,6 +14,7 @@ rest of the wheel's LEDs directly over USB.
 | `src/` | The SimHub plugin (C#, .NET Framework 4.8) |
 | `racehub-patch/` | Optional patch so RaceHub stops painting over the LEDs the plugin controls (removes flicker) |
 | `tools/Find-AsetekHid.ps1` | Lists the USB/HID ids of connected Asetek devices |
+| `tools/Update-Plugin.ps1` | Updates the plugin from GitHub (used by the Update now button) |
 | `docs/USER-GUIDE.md` | Install, first run, the settings page, rules, actions, troubleshooting |
 | `docs/HOW-IT-WORKS.md` | Architecture, USB protocol, LED numbering, SimHub integration, RaceHub patch |
 | `docs/CAPTURE-GUIDE.md` | How to verify the USB protocol with Wireshark/USBPcap |
@@ -31,6 +32,7 @@ rest of the wheel's LEDs directly over USB.
 - **Flag override**: while a flag is out, all LEDs the plugin controls blink in the flag colour
   (black, orange, blue, yellow, white, chequered, green; colours, blink speed and on/off per flag).
 - **Patch RaceHub / Restore original** buttons on the plugin page: no command line needed.
+- **Update now** button: updates the plugin from GitHub (git pull + build) and restarts SimHub.
 - Sends only the LEDs you enable; the rev and flag LEDs stay with RaceHub/SimHub unless you take them over.
 - Background sender with a configurable rate; actions for an LED identify scan and a colour test.
 

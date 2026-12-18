@@ -35,7 +35,9 @@ namespace AsetekButtonLeds.UI
         StackPanel _rulesSection, _ruleEditor, _editorPanel, _ledPanel, _globalPanel;
         TextBlock _deselect, _flagState, _patchStatus;
         CheckBox _flagOverrideBox;
-        Button _patchButton, _restoreButton;
+        Button _patchButton, _restoreButton, _checkButton, _updateButton;
+        TextBlock _updateStatus;
+        static PluginUpdater.CheckResult _lastCheck;   // shared by all pages during this SimHub run
         readonly List<(FlagSetting Flag, TextBlock State)> _flagRows = new List<(FlagSetting, TextBlock)>();
         ListBox _rulesList;
         TextBox _ruleName, _ruleValue, _ruleColor, _ruleBlink;
@@ -470,7 +472,68 @@ namespace AsetekButtonLeds.UI
             panel.Children.Add(buttons);
             _patchStatus = new TextBlock { Foreground = TextLight, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 0) };
             panel.Children.Add(_patchStatus);
+
+            panel.Children.Add(Heading("Plugin version"));
+            panel.Children.Add(new TextBlock { Text = "Version " + PluginUpdater.VersionText, Foreground = TextLight, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 2, 0, 2) });
+            string last = PluginUpdater.LastUpdateResult();
+            if (last.Length > 0)
+                panel.Children.Add(new TextBlock { Text = "Last update: " + last, Foreground = last.StartsWith("OK") ? Hex("#7CD67C") : Hex("#FF7060"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 2), ToolTip = PluginUpdater.LastUpdateLog });
+            panel.Children.Add(new TextBlock
+            {
+                Text = "Update now closes SimHub, gets the latest version from GitHub, builds it and starts SimHub again. Needs Git and the .NET SDK; Windows asks for administrator permission.",
+                Foreground = TextDim, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 6)
+            });
+            var updateButtons = new WrapPanel();
+            _checkButton = SmallButton("Check for updates", () => CheckForUpdates());
+            _updateButton = SmallButton("Update now", UpdateNow);
+            updateButtons.Children.Add(_checkButton);
+            updateButtons.Children.Add(_updateButton);
+            panel.Children.Add(updateButtons);
+            _updateStatus = new TextBlock { Foreground = TextLight, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 0) };
+            panel.Children.Add(_updateStatus);
+            if (_lastCheck != null) ShowCheck(_lastCheck); else Loaded += (s, e) => { if (_lastCheck == null) CheckForUpdates(); };
             return panel;
+        }
+
+        async void CheckForUpdates()
+        {
+            _checkButton.IsEnabled = false;
+            _updateStatus.Foreground = TextDim;
+            _updateStatus.Text = "Checking GitHub…";
+            try { ShowCheck(_lastCheck = await PluginUpdater.CheckAsync()); }
+            catch (Exception ex)
+            {
+                _updateStatus.Foreground = Hex("#FF7060");
+                _updateStatus.Text = "Could not check GitHub: " + (ex.InnerException?.Message ?? ex.Message);
+            }
+            finally { _checkButton.IsEnabled = true; }
+        }
+
+        void ShowCheck(PluginUpdater.CheckResult result)
+        {
+            _updateStatus.Foreground = result.UpdateAvailable ? Hex("#E8B04B") : TextLight;
+            _updateStatus.Text = result.Message;
+        }
+
+        void UpdateNow()
+        {
+            string question = (_lastCheck != null && !_lastCheck.UpdateAvailable ? _lastCheck.Message + "\n\n" : "")
+                + "SimHub will close, the plugin is updated from GitHub and built, and SimHub starts again.\n\nContinue?";
+            if (MessageBox.Show(question, "Update Asetek Button LEDs", MessageBoxButton.OKCancel, MessageBoxImage.Question) != MessageBoxResult.OK) return;
+
+            _plugin.SaveSettings();
+            string error;
+            try { error = PluginUpdater.StartUpdate(_plugin.Log); }
+            catch (Exception ex) { error = "Update could not start: " + ex.Message; }
+            if (error != null)
+            {
+                _updateStatus.Foreground = Hex("#FF7060");
+                _updateStatus.Text = error;
+                return;
+            }
+            _updateStatus.Text = "Updating… SimHub closes now.";
+            // The update window waits for SimHub to exit, because the plugin DLL can't be replaced while it is loaded.
+            Application.Current?.Dispatcher.BeginInvoke(new Action(() => Application.Current.Shutdown()));
         }
 
         TextBlock Heading(string text) => new TextBlock { Text = text, FontSize = 15, FontWeight = FontWeights.Bold, Foreground = TextLight, Margin = new Thickness(0, 10, 0, 2) };
