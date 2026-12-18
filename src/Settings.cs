@@ -144,6 +144,12 @@ namespace AsetekButtonLeds
         public int IdleSpeed { get; set; } = 5;          // 1 (slow) - 10 (fast)
         public int IdleBrightness { get; set; } = 120;   // 0-255
 
+        /// <summary>Breathing / Scanner: take the next colour from IdleColors at every breath / every turn.</summary>
+        public bool IdleColorSwitch { get; set; } = false;
+        public List<string> IdleColors { get; set; }    // null on purpose (see Leds); filled with defaults on load
+
+        public static List<string> DefaultIdleColors() => new List<string> { "#00A0FF", "#FF0000", "#00FF00", "#FFC000", "#8000FF" };
+
         // Left null on purpose: Json.NET would append saved items to a pre-filled list.
         /// <summary>Default profile: used for every game without its own profile.</summary>
         public List<FlagSetting> Flags { get; set; }

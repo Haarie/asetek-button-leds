@@ -193,9 +193,14 @@ selected in SimHub) can show an animation instead of going dark:
 |---|---|---|
 | Off | dark (RaceHub keeps the other LEDs) | |
 | Static colour | one colour | colour |
-| Breathing | one colour fading in and out | colour, speed |
+| Breathing | one colour fading in and out | colour (or a list to switch through), speed |
 | Rainbow wave | colours flowing across the wheel from left to right | speed |
-| Scanner | a light sweeping left and right | colour, speed |
+| Scanner | a light sweeping left and right | colour (or a list to switch through), speed |
+
+**Switch colour** (Breathing and Scanner): instead of one colour, the LEDs go through a list of colours,
+the next one at every breath (at the darkest moment) or at every turn of the scanner. Click a colour in the
+list to remove it, click one under *Add a colour* to add it at the end. The order of the list is the order
+on the wheel.
 
 **Idle brightness** applies to all modes. The status line says *no game: idle animation* while it runs.
 As soon as a game runs, the LEDs go back to their rules (and flags).
@@ -288,6 +293,7 @@ Properties for dashboards: `AsetekButtonLedsPlugin.Enabled`, `.DryRun`, `.Status
 | Brightness | 160 | 0-255, for colours from your own rules and flag colours. |
 | FlagOverride | true | Flags override all LEDs the plugin controls. |
 | Idle / IdleColor / IdleSpeed / IdleBrightness | Off / #00A0FF / 5 / 120 | Idle animation while no game runs (Off, Static, Breathing, Rainbow, Scanner). |
+| IdleColorSwitch / IdleColors | false / 5 colours | Breathing and Scanner: switch to the next colour of the list at every breath / turn. |
 | Flags | (7 flags) | Default profile: per-flag name, SimHub property, colour, blink and on/off, in priority order. |
 | OnlyWhenGameRunning | true | Only send while a game is running. |
 | IdentifyMaxIndex / IdentifyStepMs | 60 / 1500 | Range and speed of the identify scan. |

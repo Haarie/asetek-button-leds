@@ -38,7 +38,9 @@ namespace AsetekButtonLeds.UI
         ComboBox _profileBox, _idleMode;
         Button _newProfileButton, _deleteProfileButton;
         Border _flagGridHost;
-        StackPanel _idleColorPanel, _idleSpeedPanel;
+        StackPanel _idleColorPanel, _idleSpeedPanel, _idleSwitchPanel, _idleColorsPanel;
+        CheckBox _idleSwitchBox;
+        WrapPanel _idleChips;
         string _shownGame;
         CheckBox _flagOverrideBox;
         Button _patchButton, _restoreButton, _checkButton, _updateButton;
@@ -654,6 +656,29 @@ namespace AsetekButtonLeds.UI
             idleColorBox.Text = settings.IdleColor;
             panel.Children.Add(_idleColorPanel);
 
+            // Colour switching (Breathing / Scanner): a list of colours, the next one at every breath / turn.
+            _idleSwitchPanel = new StackPanel();
+            _idleSwitchBox = new CheckBox { Content = "Switch colour (every breath / every scanner turn)", Foreground = TextLight, IsChecked = settings.IdleColorSwitch, Margin = new Thickness(0, 8, 0, 2) };
+            _idleSwitchBox.Click += (s, e) => { settings.IdleColorSwitch = _idleSwitchBox.IsChecked == true; ScheduleSave(); UpdateIdleControls(); };
+            _idleSwitchPanel.Children.Add(_idleSwitchBox);
+            _idleColorsPanel = new StackPanel { Margin = new Thickness(0, 2, 0, 0) };
+            _idleColorsPanel.Children.Add(new TextBlock { Text = "Colours in order (click one to remove it):", Foreground = TextDim });
+            _idleChips = new WrapPanel { Margin = new Thickness(0, 4, 0, 4) };
+            _idleColorsPanel.Children.Add(_idleChips);
+            _idleColorsPanel.Children.Add(new TextBlock { Text = "Add a colour:", Foreground = TextDim });
+            var addPalette = new WrapPanel { Margin = new Thickness(0, 4, 0, 0) };
+            foreach (var hex in Palette)
+            {
+                if (hex == "#000000" || hex == "#202020") continue;   // black/near-black would just be a pause
+                var b = new Border { Width = 20, Height = 20, Margin = new Thickness(0, 0, 4, 4), Background = Hex(hex), BorderBrush = Rim, BorderThickness = new Thickness(1), Cursor = Cursors.Hand, ToolTip = "Add " + hex };
+                b.MouseLeftButtonDown += (s, e) => { lock (_plugin.SettingsLock) settings.IdleColors.Add(hex); ScheduleSave(); RebuildIdleChips(); };
+                addPalette.Children.Add(b);
+            }
+            _idleColorsPanel.Children.Add(addPalette);
+            _idleSwitchPanel.Children.Add(_idleColorsPanel);
+            panel.Children.Add(_idleSwitchPanel);
+            RebuildIdleChips();
+
             _idleSpeedPanel = new StackPanel();
             _idleSpeedPanel.Children.Add(Caption("Speed"));
             var speed = new Slider { Minimum = 1, Maximum = 10, IsSnapToTickEnabled = true, TickFrequency = 1, Value = settings.IdleSpeed, Width = 200, HorizontalAlignment = HorizontalAlignment.Left };
@@ -798,11 +823,36 @@ namespace AsetekButtonLeds.UI
             _flagGridHost.Child = grid;
         }
 
+        void RebuildIdleChips()
+        {
+            var settings = _plugin.Settings;
+            _idleChips.Children.Clear();
+            List<string> colors;
+            lock (_plugin.SettingsLock) colors = settings.IdleColors.ToList();
+            for (int i = 0; i < colors.Count; i++)
+            {
+                int index = i;
+                var hex = NormalizeHex(colors[i]) ?? "#000000";
+                var chip = new Border { Width = 26, Height = 22, Margin = new Thickness(0, 0, 4, 4), Background = Hex(hex), BorderBrush = Rim, BorderThickness = new Thickness(1), Cursor = Cursors.Hand, ToolTip = $"{index + 1}: {hex} (click to remove)" };
+                chip.MouseLeftButtonDown += (s, e) =>
+                {
+                    lock (_plugin.SettingsLock) { if (index < settings.IdleColors.Count && settings.IdleColors.Count > 1) settings.IdleColors.RemoveAt(index); }
+                    ScheduleSave();
+                    RebuildIdleChips();
+                };
+                _idleChips.Children.Add(chip);
+            }
+        }
+
         void UpdateIdleControls()
         {
-            if (_idleColorPanel == null) return;
+            if (_idleColorPanel == null || _idleSwitchPanel == null || _idleSpeedPanel == null) return;
             var mode = _plugin.Settings.Idle;
-            _idleColorPanel.Visibility = mode == IdleMode.Static || mode == IdleMode.Breathing || mode == IdleMode.Scanner ? Visibility.Visible : Visibility.Collapsed;
+            bool canSwitch = mode == IdleMode.Breathing || mode == IdleMode.Scanner;
+            bool switching = canSwitch && _plugin.Settings.IdleColorSwitch;
+            _idleSwitchPanel.Visibility = canSwitch ? Visibility.Visible : Visibility.Collapsed;
+            _idleColorsPanel.Visibility = switching ? Visibility.Visible : Visibility.Collapsed;
+            _idleColorPanel.Visibility = (mode == IdleMode.Static || canSwitch) && !switching ? Visibility.Visible : Visibility.Collapsed;
             _idleSpeedPanel.Visibility = mode == IdleMode.Breathing || mode == IdleMode.Rainbow || mode == IdleMode.Scanner ? Visibility.Visible : Visibility.Collapsed;
         }
 

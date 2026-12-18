@@ -35,7 +35,8 @@ rest of the wheel's LEDs directly over USB.
 - **Patch RaceHub / Restore original** buttons on the plugin page: no command line needed.
 - **Game profiles**: a default setup for all games plus your own setup per game; switches automatically
   with the game selected in SimHub.
-- **Idle animations** while no game runs: static colour, breathing, rainbow wave or scanner.
+- **Idle animations** while no game runs: static colour, breathing, rainbow wave or scanner (breathing and
+  scanner can switch through a list of colours).
 - **Update now** button: updates the plugin from GitHub (git pull + build) and restarts SimHub.
 - Sends only the LEDs you enable; the rev and flag LEDs stay with RaceHub/SimHub unless you take them over.
 - Background sender with a configurable rate; actions for an LED identify scan and a colour test.

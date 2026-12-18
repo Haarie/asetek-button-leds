@@ -445,6 +445,7 @@ namespace AsetekButtonLeds
                 LedLayout.AddMissing(loaded.Leds);   // older files: make sure all 47 LEDs exist
             if (loaded.Flags == null || loaded.Flags.Count == 0)
                 loaded.Flags = FlagSetting.CreateDefault();
+            if (loaded.IdleColors == null || loaded.IdleColors.Count == 0) loaded.IdleColors = PluginSettings.DefaultIdleColors();
             if (loaded.GameProfiles == null) loaded.GameProfiles = new List<GameProfile>();
             loaded.GameProfiles.RemoveAll(p => p == null || string.IsNullOrWhiteSpace(p.Game));
             foreach (var p in loaded.GameProfiles)
