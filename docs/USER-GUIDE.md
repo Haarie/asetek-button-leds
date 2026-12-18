@@ -167,7 +167,7 @@ Also in the wheel settings (no LED selected):
 
 What happens when you click:
 1. Windows asks for administrator permission (RaceHub is in Program Files). Say yes.
-2. RaceHub is closed, if it was running.
+2. The RaceHub app is closed, if it was running (its background service keeps running).
 3. The patcher runs; its result appears under the buttons (green = done, red = problem).
 4. RaceHub is started again, if it was running.
 

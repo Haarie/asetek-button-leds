@@ -142,15 +142,16 @@ static class Program
         File.Copy(Path.Combine(exeDir, "AsetekLedFilter.dll"), Path.Combine(managedDir, "AsetekLedFilter.dll"), true);
     }
 
-    /// <summary>Closes every running program from RaceHub's install folder and waits until its files are free.</summary>
+    /// <summary>
+    /// Closes the RaceHub app (the Unity program in RaceHub's Build folder, plus its crash handler), which locks
+    /// Assembly-CSharp.dll while it runs. RaceHub's background service elsewhere in the install keeps running.
+    /// </summary>
     static void CloseRaceHub(string target)
     {
-        // ...\RaceHub™\Application Folder\Build\RaceHub™_Data\Managed\Assembly-CSharp.dll -> ...\RaceHub™
-        var dir = new DirectoryInfo(Path.GetDirectoryName(Path.GetFullPath(target)));
-        while (dir != null && !(dir.Name.StartsWith("RaceHub", StringComparison.OrdinalIgnoreCase) && !dir.Name.EndsWith("_Data", StringComparison.OrdinalIgnoreCase)))
-            dir = dir.Parent;
-        if (dir == null) return;
-        string root = dir.FullName.TrimEnd('\\') + "\\";
+        // ...\Build\RaceHub™_Data\Managed\Assembly-CSharp.dll -> ...\Build
+        var dataDir = new DirectoryInfo(Path.GetDirectoryName(Path.GetFullPath(target))).Parent;
+        if (dataDir == null || dataDir.Parent == null || !dataDir.Name.EndsWith("_Data", StringComparison.OrdinalIgnoreCase)) return;
+        string root = dataDir.Parent.FullName.TrimEnd('\\') + "\\";
 
         var closing = new List<Process>();
         foreach (var p in Process.GetProcesses())

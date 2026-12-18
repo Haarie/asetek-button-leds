@@ -28,10 +28,11 @@ namespace AsetekButtonLeds
             if (!File.Exists(PatcherExe))
                 return "Patcher not found in " + PatcherDir + ". Build the plugin again (dotnet build -c Release) so it is copied there.";
 
-            // Remember which RaceHub program was running, so it can be started again afterwards.
+            // Remember whether the RaceHub app was running, so it can be started again afterwards.
+            // It is the Unity program: an exe with a "<name>_Data" folder next to it (not RaceHub's background service).
             string raceHubExe = null;
             foreach (var path in RaceHubProcessPaths())
-                if (Path.GetFileName(path).StartsWith("RaceHub", StringComparison.OrdinalIgnoreCase)) { raceHubExe = path; break; }
+                if (IsUnityApp(path)) { raceHubExe = path; break; }
 
             string logFile = Path.Combine(Path.GetTempPath(), "AsetekRaceHubPatch.log");
             try { File.Delete(logFile); } catch { }
@@ -75,13 +76,20 @@ namespace AsetekButtonLeds
                     System.Threading.Thread.Sleep(1000);
                     Process.Start(new ProcessStartInfo(raceHubExe) { UseShellExecute = true, WorkingDirectory = Path.GetDirectoryName(raceHubExe) });
                     restart = " RaceHub started again.";
+                    log("RaceHub patch: started " + raceHubExe);
                 }
-                catch (Exception ex) { restart = " Start RaceHub yourself (" + ex.Message + ")."; }
+                catch (Exception ex) { restart = " Start RaceHub yourself (" + ex.Message + ")."; log("RaceHub patch: could not start RaceHub: " + ex.Message); }
             }
             else restart = " Start RaceHub to use it.";
 
             if (output.Length == 0) output = exitCode == 0 ? "Done." : "Failed (exit code " + exitCode + ").";
             return output + (exitCode == 0 ? restart : "");
+        }
+
+        static bool IsUnityApp(string exePath)
+        {
+            string dir = Path.GetDirectoryName(exePath);
+            return dir != null && Directory.Exists(Path.Combine(dir, Path.GetFileNameWithoutExtension(exePath) + "_Data"));
         }
 
         /// <summary>Full paths of running programs from RaceHub's install folder.</summary>

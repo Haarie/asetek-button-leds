@@ -152,13 +152,15 @@ writing those LEDs. The plugin rewrites `SkipLeds.txt` whenever you change which
 The plugin build also builds the patcher and copies it to `SimHub\AsetekButtonLeds\RaceHubPatch\`.
 The buttons (`RaceHubPatch.cs`):
 
-1. note which RaceHub program is running (by its path under `Asetek SimSports\RaceHub…`);
+1. note whether the RaceHub app is running: the Unity program `Build\RaceHub™.exe` (an exe with a
+   `<name>_Data` folder next to it), not RaceHub's background service `Common Data\RaceHub_Service.exe`;
 2. start `RaceHubLedPatcher.exe [--restore] --close-racehub --log <temp file>` with the `runas` verb,
    so Windows asks for administrator rights (declining shows "cancelled");
-3. the patcher closes every program from RaceHub's install folder (it locks its DLLs while running),
+3. the patcher closes the programs in RaceHub's `Build` folder (the app and its crash handler, which lock
+   its DLLs while running; the background service keeps running),
    patches or restores, and writes its messages to the log file;
-4. the plugin shows those messages on the page and in its log, and starts RaceHub again as the normal
-   user if it was running before.
+4. the plugin shows those messages on the page and in its log, and starts `RaceHub™.exe` again as the
+   normal user if it was running before.
 
 Patcher command line:
 
