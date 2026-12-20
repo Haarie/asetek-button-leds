@@ -91,7 +91,7 @@ namespace AsetekButtonLeds
         const double FlashFade = 0.18;   // fade in / fade out of the flash
         // Flash brightness over the height of the wheel (drawing coordinates: LEDs run from y 75 to y 481)
         const double FlashCenterY = 278, FlashHalfHeight = 203;
-        const double FlashEdge = 0.2;    // brightness at the top and bottom, as part of the centre
+        const double FlashEdge = 0.03;   // brightness at the top and bottom, as part of the centre
 
         /// <summary>Colour number <paramref name="cycle"/> from the list (the one colour if the list is empty).</summary>
         static Rgb ListColor(PluginSettings s, long cycle, Rgb single)

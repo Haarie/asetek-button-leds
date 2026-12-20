@@ -208,7 +208,7 @@ on the wheel.
 
 **Pneuma** (scanner + white flash) always goes through the colour list (there is no single-colour option):
 after every sweep the LEDs stay dark for a moment, then all LEDs fade in to white, hold briefly and fade
-out again (about 0.45 s; brightest at the vertical centre of the wheel, dimmed to about 20% at the top
+out again (about 0.45 s; brightest at the vertical centre of the wheel, nearly dark (3%) at the top
 and the bottom), stay dark for another moment, and the next sweep starts in the next colour, in
 the other direction. The pause at each turn is about 1.15 s; the speed slider only changes the sweep. With only one colour in the list it flashes at every turn in that same colour.
 
