@@ -49,10 +49,12 @@ namespace AsetekButtonLeds
                     Rgb light = (flash ? ListColor(s, turn, color) : SwitchColor(s, color, turn)).Times(k * k);
                     if (flash)
                     {
-                        // Short white flash on all LEDs around each turn, between the old and the new colour:
-                        // full white for 100 ms, fading out over 40 ms on either side.
+                        // Pneuma: a white flash on all LEDs around each turn, between the old and the new colour.
+                        // It fades in, holds briefly at full white and fades out again (smooth S-curves).
+                        double fade = Math.Min(FlashFade, 0.2 * sweep);   // shorter at high speeds so the sweep stays visible
                         double fromTurn = Math.Abs(t - Math.Round(t / sweep) * sweep);
-                        double f = Math.Max(0, Math.Min(1, (FlashHalf - fromTurn) / FlashFade));
+                        double e = Math.Max(0, Math.Min(1, (FlashHold + fade - fromTurn) / fade));
+                        double f = e * e * (3 - 2 * e);
                         light = Brightest(light, Rgb.White.Times(f));
                     }
                     result = light;
@@ -66,8 +68,8 @@ namespace AsetekButtonLeds
             return result.Scale(s.IdleBrightness);
         }
 
-        const double FlashHalf = 0.09;   // s: half the flash, fade included
-        const double FlashFade = 0.04;   // s: fade at each side of the flash
+        const double FlashHold = 0.04;   // s: half the time the flash stays at full white
+        const double FlashFade = 0.18;   // s: fade in / fade out of the flash (at most)
 
         /// <summary>Colour number <paramref name="cycle"/> from the list (the one colour if the list is empty).</summary>
         static Rgb ListColor(PluginSettings s, long cycle, Rgb single)

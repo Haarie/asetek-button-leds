@@ -736,7 +736,7 @@ namespace AsetekButtonLeds.UI
             panel.Children.Add(Heading("Idle animation", top: 0));
             panel.Children.Add(new TextBlock { Text = "What the LEDs the plugin controls show while no game runs (the profile of the game selected in SimHub).", Foreground = TextDim, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 2, 0, 4) });
             _idleMode = new ComboBox { Width = 180, HorizontalAlignment = HorizontalAlignment.Left };
-            foreach (var (mode, label) in new[] { (IdleMode.Off, "Off"), (IdleMode.Static, "Static colour"), (IdleMode.Breathing, "Breathing"), (IdleMode.Rainbow, "Rainbow wave"), (IdleMode.Scanner, "Scanner"), (IdleMode.ScannerFlash, "Scanner + white flash") })
+            foreach (var (mode, label) in new[] { (IdleMode.Off, "Off"), (IdleMode.Static, "Static colour"), (IdleMode.Breathing, "Breathing"), (IdleMode.Rainbow, "Rainbow wave"), (IdleMode.Scanner, "Scanner"), (IdleMode.ScannerFlash, "Pneuma (scanner + white flash)") })
             {
                 var item = new ComboBoxItem { Content = label, Tag = mode };
                 _idleMode.Items.Add(item);

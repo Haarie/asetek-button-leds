@@ -32,7 +32,7 @@ namespace AsetekButtonLeds
         Breathing,    // one colour fading in and out
         Rainbow,      // colours flowing across the wheel
         Scanner,      // a light sweeping left and right
-        ScannerFlash  // the scanner, with a short white flash at every turn and the next colour of the list after it
+        ScannerFlash  // "Pneuma": the scanner, with a short white flash at every turn and the next colour of the list after it
     }
 
     /// <summary>LED setup for one game. The plugin uses it while that game is selected in SimHub.</summary>
