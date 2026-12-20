@@ -199,11 +199,16 @@ selected in SimHub) can show an animation instead of going dark:
 | Breathing | one colour fading in and out | colour (or a list to switch through), speed |
 | Rainbow wave | colours flowing across the wheel from left to right | speed |
 | Scanner | a light sweeping left and right | colour (or a list to switch through), speed |
+| Scanner + white flash | the scanner, with a short white flash on all LEDs at every turn, then the next colour of the list | list of colours, speed |
 
 **Switch colour** (Breathing and Scanner): instead of one colour, the LEDs go through a list of colours,
 the next one at every breath (at the darkest moment) or at every turn of the scanner. Click a colour in the
 list to remove it, click one under *Add a colour* to add it at the end. The order of the list is the order
 on the wheel.
+
+**Scanner + white flash** always goes through the colour list (there is no single-colour option): at every
+turn, just outside the LEDs, all LEDs flash white for about 0.1 s, and the light comes back in the next
+colour. With only one colour in the list it flashes at every turn in that same colour.
 
 **Idle brightness** applies to all modes. The status line says *no game: idle animation* while it runs.
 As soon as a game runs, the LEDs go back to their rules (and flags).
@@ -295,8 +300,8 @@ Properties for dashboards: `AsetekButtonLedsPlugin.Enabled`, `.DryRun`, `.Status
 | RepeatHz | 120 | How often colours are repeated to the wheel (10-500). Lower it once the RaceHub patch is installed. |
 | Brightness | 160 | 0-255, for colours from your own rules and flag colours. |
 | FlagOverride | true | Flags override all LEDs the plugin controls. |
-| Idle / IdleColor / IdleSpeed / IdleBrightness | Off / #00A0FF / 5 / 120 | Idle animation while no game runs (Off, Static, Breathing, Rainbow, Scanner). |
-| IdleColorSwitch / IdleColors | false / 5 colours | Breathing and Scanner: switch to the next colour of the list at every breath / turn. |
+| Idle / IdleColor / IdleSpeed / IdleBrightness | Off / #00A0FF / 5 / 120 | Idle animation while no game runs (Off, Static, Breathing, Rainbow, Scanner, ScannerFlash). |
+| IdleColorSwitch / IdleColors | false / 5 colours | Breathing and Scanner: switch to the next colour of the list at every breath / turn. ScannerFlash always uses the list. |
 | Flags | (7 flags) | Default profile: per-flag name, SimHub property, colour, blink and on/off, in priority order. |
 | OnlyWhenGameRunning | true | Only send while a game is running. |
 | IdentifyMaxIndex / IdentifyStepMs | 60 / 1500 | Range and speed of the identify scan. |

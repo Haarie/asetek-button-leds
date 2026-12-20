@@ -8,6 +8,7 @@ namespace AsetekButtonLeds
         public byte R, G, B;
         public Rgb(byte r, byte g, byte b) { R = r; G = g; B = b; }
         public static readonly Rgb Off = new Rgb(0, 0, 0);
+        public static readonly Rgb White = new Rgb(255, 255, 255);
 
         public static Rgb Parse(string hex)
         {

@@ -31,7 +31,8 @@ namespace AsetekButtonLeds
         Static,       // one colour
         Breathing,    // one colour fading in and out
         Rainbow,      // colours flowing across the wheel
-        Scanner       // a light sweeping left and right
+        Scanner,      // a light sweeping left and right
+        ScannerFlash  // the scanner, with a short white flash at every turn and the next colour of the list after it
     }
 
     /// <summary>LED setup for one game. The plugin uses it while that game is selected in SimHub.</summary>
@@ -144,7 +145,7 @@ namespace AsetekButtonLeds
         public int IdleSpeed { get; set; } = 5;          // 1 (slow) - 10 (fast)
         public int IdleBrightness { get; set; } = 120;   // 0-255
 
-        /// <summary>Breathing / Scanner: take the next colour from IdleColors at every breath / every turn.</summary>
+        /// <summary>Breathing / Scanner: take the next colour from IdleColors at every breath / every turn (ScannerFlash always does).</summary>
         public bool IdleColorSwitch { get; set; } = false;
         public List<string> IdleColors { get; set; }    // null on purpose (see Leds); filled with defaults on load
 

@@ -736,7 +736,7 @@ namespace AsetekButtonLeds.UI
             panel.Children.Add(Heading("Idle animation", top: 0));
             panel.Children.Add(new TextBlock { Text = "What the LEDs the plugin controls show while no game runs (the profile of the game selected in SimHub).", Foreground = TextDim, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 2, 0, 4) });
             _idleMode = new ComboBox { Width = 180, HorizontalAlignment = HorizontalAlignment.Left };
-            foreach (var (mode, label) in new[] { (IdleMode.Off, "Off"), (IdleMode.Static, "Static colour"), (IdleMode.Breathing, "Breathing"), (IdleMode.Rainbow, "Rainbow wave"), (IdleMode.Scanner, "Scanner") })
+            foreach (var (mode, label) in new[] { (IdleMode.Off, "Off"), (IdleMode.Static, "Static colour"), (IdleMode.Breathing, "Breathing"), (IdleMode.Rainbow, "Rainbow wave"), (IdleMode.Scanner, "Scanner"), (IdleMode.ScannerFlash, "Scanner + white flash") })
             {
                 var item = new ComboBoxItem { Content = label, Tag = mode };
                 _idleMode.Items.Add(item);
@@ -951,11 +951,13 @@ namespace AsetekButtonLeds.UI
             if (_idleColorPanel == null || _idleSwitchPanel == null || _idleSpeedPanel == null) return;
             var mode = _plugin.Settings.Idle;
             bool canSwitch = mode == IdleMode.Breathing || mode == IdleMode.Scanner;
-            bool switching = canSwitch && _plugin.Settings.IdleColorSwitch;
-            _idleSwitchPanel.Visibility = canSwitch ? Visibility.Visible : Visibility.Collapsed;
+            bool flash = mode == IdleMode.ScannerFlash;                 // always goes through the colour list
+            bool switching = flash || canSwitch && _plugin.Settings.IdleColorSwitch;
+            _idleSwitchPanel.Visibility = canSwitch || flash ? Visibility.Visible : Visibility.Collapsed;
+            if (_idleSwitchBox != null) _idleSwitchBox.Visibility = flash ? Visibility.Collapsed : Visibility.Visible;
             _idleColorsPanel.Visibility = switching ? Visibility.Visible : Visibility.Collapsed;
             _idleColorPanel.Visibility = (mode == IdleMode.Static || canSwitch) && !switching ? Visibility.Visible : Visibility.Collapsed;
-            _idleSpeedPanel.Visibility = mode == IdleMode.Breathing || mode == IdleMode.Rainbow || mode == IdleMode.Scanner ? Visibility.Visible : Visibility.Collapsed;
+            _idleSpeedPanel.Visibility = mode == IdleMode.Breathing || mode == IdleMode.Rainbow || mode == IdleMode.Scanner || flash ? Visibility.Visible : Visibility.Collapsed;
         }
 
         /// <summary>Section heading: a green bar and the title in Rajdhani capitals.</summary>
