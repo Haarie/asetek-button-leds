@@ -37,27 +37,40 @@ namespace AsetekButtonLeds
                 }
 
                 case IdleMode.Scanner:
-                case IdleMode.ScannerFlash:
                 {
-                    bool flash = s.Idle == IdleMode.ScannerFlash;
                     double sweep = 3.0 - 0.25 * speed;    // seconds for one sweep (left to right)
                     double phase = (t / sweep) % 2;
                     double pos = -0.1 + 1.2 * (phase <= 1 ? phase : 2 - phase);
                     double k = Math.Max(0, 1 - Math.Abs(u - pos) / 0.14);
                     // The light turns just outside the LEDs: switch colour there.
-                    long turn = (long)Math.Floor(t / sweep);
-                    Rgb light = (flash ? ListColor(s, turn, color) : SwitchColor(s, color, turn)).Times(k * k);
-                    if (flash)
+                    result = SwitchColor(s, color, (long)Math.Floor(t / sweep)).Times(k * k);
+                    break;
+                }
+
+                case IdleMode.ScannerFlash:
+                {
+                    // Pneuma: one sweep in one colour, then a pause at the turn: dark, a white flash on all LEDs
+                    // (fades in, holds briefly, fades out), dark again, and the next sweep in the next colour.
+                    double sweep = 3.0 - 0.25 * speed;
+                    double flashHalf = FlashHold + FlashFade;
+                    double pause = 2 * (FlashGap + flashHalf);
+                    double cycle = sweep + pause;
+                    long n = (long)Math.Floor(t / cycle);
+                    double tau = t - n * cycle;           // time within this sweep + pause
+                    if (tau < sweep)
                     {
-                        // Pneuma: a white flash on all LEDs around each turn, between the old and the new colour.
-                        // It fades in, holds briefly at full white and fades out again (smooth S-curves).
-                        double fade = Math.Min(FlashFade, 0.2 * sweep);   // shorter at high speeds so the sweep stays visible
-                        double fromTurn = Math.Abs(t - Math.Round(t / sweep) * sweep);
-                        double e = Math.Max(0, Math.Min(1, (FlashHold + fade - fromTurn) / fade));
-                        double f = e * e * (3 - 2 * e);
-                        light = Brightest(light, Rgb.White.Times(f));
+                        double p = tau / sweep;
+                        if (n % 2 != 0) p = 1 - p;        // every other sweep runs right to left
+                        double pos = -0.15 + 1.3 * p;     // starts and ends fully outside the LEDs, so the pause is dark
+                        double k = Math.Max(0, 1 - Math.Abs(u - pos) / 0.14);
+                        result = ListColor(s, n, color).Times(k * k);
                     }
-                    result = light;
+                    else
+                    {
+                        double fromMid = Math.Abs(tau - sweep - pause / 2);
+                        double e = Math.Max(0, Math.Min(1, (flashHalf - fromMid) / FlashFade));
+                        result = Rgb.White.Times(e * e * (3 - 2 * e));
+                    }
                     break;
                 }
 
@@ -68,8 +81,10 @@ namespace AsetekButtonLeds
             return result.Scale(s.IdleBrightness);
         }
 
-        const double FlashHold = 0.04;   // s: half the time the flash stays at full white
-        const double FlashFade = 0.18;   // s: fade in / fade out of the flash (at most)
+        // Pneuma timing (seconds)
+        const double FlashGap = 0.35;    // dark before and after the flash
+        const double FlashHold = 0.04;   // half the time the flash stays at full white
+        const double FlashFade = 0.18;   // fade in / fade out of the flash
 
         /// <summary>Colour number <paramref name="cycle"/> from the list (the one colour if the list is empty).</summary>
         static Rgb ListColor(PluginSettings s, long cycle, Rgb single)
@@ -79,8 +94,6 @@ namespace AsetekButtonLeds
             int i = (int)(((cycle % list.Count) + list.Count) % list.Count);
             return Rgb.Parse(list[i]);
         }
-
-        static Rgb Brightest(Rgb a, Rgb b) => new Rgb(Math.Max(a.R, b.R), Math.Max(a.G, b.G), Math.Max(a.B, b.B));
 
         /// <summary>With colour switching on: colour number <paramref name="cycle"/> from the list, otherwise the one colour.</summary>
         static Rgb SwitchColor(PluginSettings s, Rgb single, long cycle)
