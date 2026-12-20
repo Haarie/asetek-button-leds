@@ -9,7 +9,7 @@ namespace AsetekButtonLeds
         {
             double t = now.TimeOfDay.TotalSeconds;
             double speed = Math.Max(1, Math.Min(10, s.IdleSpeed));
-            var (x, _) = UI.WheelLayout.Center(wheelIndex);
+            var (x, y) = UI.WheelLayout.Center(wheelIndex);
             double u = (x - 170) / 560.0;            // 0 = left edge of the LEDs, 1 = right edge
             Rgb color = Rgb.Parse(s.IdleColor);
             Rgb result;
@@ -69,7 +69,11 @@ namespace AsetekButtonLeds
                     {
                         double fromMid = Math.Abs(tau - sweep - pause / 2);
                         double e = Math.Max(0, Math.Min(1, (flashHalf - fromMid) / FlashFade));
-                        result = Rgb.White.Times(e * e * (3 - 2 * e));
+                        // Brightest at the vertical centre of the wheel, dimmed towards the top and the bottom.
+                        double v = Math.Min(1, Math.Abs(y - FlashCenterY) / FlashHalfHeight);   // 0 = centre, 1 = top / bottom row
+                        double c = Math.Cos(Math.PI / 2 * v);
+                        double height = FlashEdge + (1 - FlashEdge) * c * c;
+                        result = Rgb.White.Times(e * e * (3 - 2 * e) * height);
                     }
                     break;
                 }
@@ -85,6 +89,9 @@ namespace AsetekButtonLeds
         const double FlashGap = 0.35;    // dark before and after the flash
         const double FlashHold = 0.04;   // half the time the flash stays at full white
         const double FlashFade = 0.18;   // fade in / fade out of the flash
+        // Flash brightness over the height of the wheel (drawing coordinates: LEDs run from y 75 to y 481)
+        const double FlashCenterY = 278, FlashHalfHeight = 203;
+        const double FlashEdge = 0.2;    // brightness at the top and bottom, as part of the centre
 
         /// <summary>Colour number <paramref name="cycle"/> from the list (the one colour if the list is empty).</summary>
         static Rgb ListColor(PluginSettings s, long cycle, Rgb single)
